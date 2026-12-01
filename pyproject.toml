@@ -1,0 +1,24 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "tax-brain-mcp"
+version = "0.1.0"
+description = "출처와 기준일을 포함하는 로컬 상속 사례 검토 MCP 서버"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = ["pydantic>=2.10,<3", "mcp>=1.12,<2"]
+
+[project.scripts]
+tax-brain-mcp = "tax_brain_mcp.server:main"
+
+[dependency-groups]
+dev = ["pytest>=8,<10"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["tax_brain_mcp"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
