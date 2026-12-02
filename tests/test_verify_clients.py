@@ -36,3 +36,14 @@ def test_trace_requires_real_matching_call(tmp_path):
     assert extract_response(path, 'inheritance_intake', {'intake': {}}) == {'결과': {'실제': True}}
     with pytest.raises(ValueError, match='실제 호출 없음'):
         extract_response(path, 'inheritance_intake', {'intake': {'금융재산': 1}})
+
+
+def test_payroll_judge_uses_document_expected_values():
+    from scripts.verify_clients import PAYROLL_CASES
+    from tax_brain_mcp.server import payroll_withholding_tax
+    for payroll, expected in PAYROLL_CASES:
+        envelope = payroll_withholding_tax(payroll)
+        assert judge(envelope, envelope, 'payroll_withholding_tax', payroll, None, expected) == ('0원','통과')
+        envelope['결과']['소득세'] += 1
+        with pytest.raises(ValueError, match='세액 차이'):
+            judge(envelope, envelope, 'payroll_withholding_tax', payroll, None, expected)

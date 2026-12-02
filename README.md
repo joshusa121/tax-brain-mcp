@@ -1,11 +1,12 @@
 # tax-brain-mcp
 
-상속 사례의 입력 질문·쟁점·추정 세액·기한·분할안 비교를 출처와 기준일이 붙은 JSON으로 반환하는 로컬 stdio MCP 서버다.
+상속 사례의 입력 질문·쟁점·추정 세액·기한·분할안 비교와 근로소득 간이세액표 계산을 출처와 기준일이 붙은 JSON으로 반환하는 로컬 stdio MCP 서버다. v0.2는 2026년 정상 월 급여의 간이세액표 도구를 추가한다.
 
 ## 검증 현황
 
 | 검증 | 결과 | 기록 |
 |---|---|---|
+| v0.2 간이세액표 독립 검증 (2026-12-02) | 클라이언트 6건·독립 계산 444,060건·홈택스 18조합 일치 | [독립 검증 요약](docs/verify/v0.2-independent.md), [클라이언트 판정표](docs/verify/v0.2-clients.md) |
 | Claude Code·Codex CLI 재검증 (2026-12-01) | Claude Code 16건, Codex CLI 16건, 총 32건 모두 통과 | [docs/verify/2026-12-01-clients-final.md](docs/verify/2026-12-01-clients-final.md) |
 | 근거·기준일·세액 대조 | 호출마다 실제 응답에 근거 1건 이상과 필수 기준일이 있고, review 8건의 세액은 기존 예제 보고서와 0원 차이 | [docs/verify/2026-12-01-independent-rerun.md](docs/verify/2026-12-01-independent-rerun.md) |
 | 당시 테스트 | `uv run pytest -q` 214 passed | 위 독립 재검증 시점 기록 |
@@ -21,12 +22,13 @@
 | `inheritance_review` | `intake`, 선택 `today`, `markdown` | 쟁점 점검표, 단계별 추정 세액, 미반영, 확인필요 입력 |
 | `inheritance_deadlines` | `intake`, 선택 `today` | 기한 일정표와 항목별 근거 |
 | `inheritance_split_plans` | `intake`, 선택 `plans`, `today` | 상속인별 몫·추정 세금·배우자 2차 상속세(단기재상속 공제 전) 가정의 분할안 비교 |
+| `payroll_withholding_tax` | `payroll`: 월급여액, 공제대상가족수, 지급연월, 선택 자녀수·징수비율 | 소득세·지방소득세·합계, 표 판·급여 구간·자녀 차감·비율·절사·소액 부징수 단계 |
 
 금액은 원 단위다. `today`는 `YYYY-MM-DD` 형식이며 생략하면 실행 머신의 오늘을 사용한다. 과거 예제를 대조할 때는 보고서의 판정 기준일을 전달한다. `markdown` 기본값은 `true`다. 입력은 `inheritance_intake`의 `스키마`로 확인하며, 모르는 항목은 `unknown`에 남긴다. 기본값이 있는 칸을 생략한 것은 실제로 0원임을 확인한 것과 다르다.
 
 ## 근거 봉투
 
-네 도구의 정상 응답은 아래 구조를 Pydantic으로 검증해 반환한다. 아래는 입력을 아직 받지 않은 호출에서 결과와 안내를 줄인 구조 예시다. `인용문`은 AI가 답에 그대로 붙일 출처 표기이며 조문 본문이 아니다.
+다섯 도구의 정상 응답은 아래 구조를 Pydantic으로 검증해 반환한다. 아래는 상속 입력을 아직 받지 않은 호출에서 결과와 안내를 줄인 구조 예시다. `인용문`은 AI가 답에 그대로 붙일 출처 표기이며 조문 본문이 아니다.
 
 ```json
 {
@@ -140,7 +142,7 @@ Claude Code는 --scope local, Codex는 사용자 MCP 설정에 등록하고,
 재현성을 위해 실제 확인한 커밋 SHA에 Git URL을 고정해 줘.
 현재 CLI의 mcp add --help를 확인해 지원하는 등록 명령을 사용해 줘.
 list_tools가 inheritance_intake, inheritance_review, inheritance_deadlines,
-inheritance_split_plans 네 이름인지 확인한 뒤 inheritance_intake({})를 호출해 줘.
+inheritance_split_plans, payroll_withholding_tax 다섯 이름인지 확인한 뒤 inheritance_intake({})를 호출해 줘.
 isError=false, 근거 1건 이상, 필수 기준일과 사실기준일 null·미입력 안내를 확인해 줘.
 실제 고객 정보는 입력하지 마.
 ```
@@ -165,7 +167,7 @@ Codex 대화식에서는 MCP 도구 승인 창이 뜰 수 있으니 호출할 �
 서버 전체 승인이나 샌드박스·승인 전체 해제는 하지 말아 줘.
 기존 설정을 덮어쓰거나 전역 설정을 변경하지 말아 줘.
 list_tools가 inheritance_intake, inheritance_review, inheritance_deadlines,
-inheritance_split_plans의 정확히 네 이름인지 확인하고 inheritance_intake를 호출해 줘.
+inheritance_split_plans, payroll_withholding_tax의 정확히 다섯 이름인지 확인하고 inheritance_intake를 호출해 줘.
 근거가 1건 이상이고 기준일의 필수 날짜가 있으며,
 상속개시일이 없을 때 사실기준일 null과 미입력 표시가 나오는지 보고해 줘.
 레포 공개 전환, PyPI·MCP 레지스트리 게시, 다른 저장소 변경은 하지 마.
@@ -173,7 +175,7 @@ inheritance_split_plans의 정확히 네 이름인지 확인하고 inheritance_i
 
 ## 검증 실행
 
-개발 검증은 `uv run pytest -q`로 실행한다. 공개본에는 다음 검증 문서와 최종 서버 응답 32개를 포함한다.
+개발 검증은 `uv run pytest -q`로 실행한다. 공개본에는 다음 검증 문서와 상속 서버 응답 32개, v0.2 급여 서버 응답 6개를 포함한다.
 
 - [최종 32행 클라이언트 판정표](docs/verify/2026-12-01-clients-final.md)
 - [최종 서버 응답 JSON 32개](docs/verify/2026-12-01-clients-final/)
@@ -205,20 +207,66 @@ inheritance_split_plans의 정확히 네 이름인지 확인하고 inheritance_i
 
 이 저장소의 코드는 [MIT © 2026 작업실](LICENSE)이다. `vendor/upstage_calc`는 [UpstageAI/korean-tax-calc-mcp](https://github.com/UpstageAI/korean-tax-calc-mcp)의 d96bf24를 기반으로 한 포크 코드이며 [MIT © 2026 Upstage](tax_brain_mcp/vendor/upstage_calc/LICENSE)를 보존한다. 상세 파일 출처와 상류 대비 변경 내역은 [UPSTREAM.md](tax_brain_mcp/vendor/upstage_calc/UPSTREAM.md)에 있다. 상류 사례 테스트는 공식 국세청 사례가 아니다.
 
+## v0.2 근로소득 간이세액표
+
+`payroll_withholding_tax`는 **2026년 지급분**의 정상 월 급여를 계산한다. 표는 2026-01(1~2월), 2026-03(3~12월) 두 판이다. 3월 판의 개정령 시행일 2월 27일과 원천징수 적용일 3월 1일을 구별한다. 지급연월의 1일이 사실기준일이며 응답일은 실행 머신의 오늘이다.
+
+입력 예시(MCP arguments):
+
+```json
+{"payroll":{"월급여액":3510000,"공제대상가족수":3,"자녀수":1,"징수비율":80,"지급연월":"2026-11"}}
+```
+
+월급여액은 비과세 제외·보험료 및 기타공제 차감 전 원 정수다. 가족수는 본인 포함, 자녀수는 가족에 포함된 8세 이상 20세 이하 공제 적격 자녀(기본 0)다. 징수비율은 80·100·120 중 하나(기본 100), 지급연월은 `YYYY-MM`이다. 불명확한 비과세·가족 적격 여부를 이 도구가 판단하지 않는다.
+
+위 호출의 `결과` 일부:
+
+```json
+{
+  "지급연월":"2026-11", "소득세":33300, "지방소득세":3330, "합계":36630,
+  "단계별 값":{
+    "적용한 판 번호":"2026-03", "표 구간 하한":3500000, "표 구간 상한":3520000,
+    "표 세액":62460, "자녀 차감액":20830, "자녀 차감 후":41630,
+    "비율 적용 후":33304, "10원 미만 버림":33300,
+    "소액 부징수 적용 여부":false, "지방소득세 절사 전":3330, "원 미만 잔액":{}
+  }
+}
+```
+
+금액 필드는 원 단위 정수다. 고액 산식 등에서 원 미만 값이 생기면 금액 필드는 정수부를 표시하고 `원 미만 잔액`에 같은 단계 이름의 `분자`·`분모`를 함께 보존한다. 정확한 중간값은 정수부+분자/분모이며 표시 때문에 계산을 절사하지 않는다. 원본은 정수 분수로 계산하고 10원 절사 단계만 적용한다. 고액 산식 구간은 하한 초과·상한 이하이며 표 구간은 1천만원 기준 행이다. 가족 11명 초과 산식도 원본 모듈이 처리한다.
+
+모르는 칸·음수·가족수 0·모순된 자녀수·잘못된 비율/연월은 v0.1과 같이 MCP `isError`다. 유효한 형식이지만 월급여액 770,000원 미만, 2025년 이전 및 2025년 전체, 2027년 이후 등 원본이 지원하지 않는 입력은 `isError=false`의 근거 봉투에 `결과.오류`·`미확인`을 반환하고 세액을 만들지 않는다. 적용 판이 없으면 기준일의 법령시행본·원문확인일은 보유 최신 판의 참고 정보라고 명시하며 적용한 판 번호는 `null`이다.
+
+근거는 `versions.csv`와 Openhago 요구사항 R1·R2·부록의 확인 기록이다. 소득세법 제86조·국고금관리법 제47조·지방세기본법 제59조는 원문확인일이 있으나 개별 시행일 미기재로 시행본만 미확인이다. 770,000원 미만 처리 근거와 2027년 이후 규칙, 실제 위하고 병행 결과는 미확인이다. 홈택스 공개 계산기 대조는 3월 이후 판의 가상 6입력·3비율에 한정한다. 상여·학자금·감면·보험·비과세 판정·연말정산은 범위 밖이다.
+
+**지급 시 원천징수할 세액의 계산이며 연말정산 결과가 아니다. 세무 자문이 아니다.**
+
+데이터와 계산 모듈은 Openhago 프로젝트의 검증된 원본을 바이트 그대로 가져왔다. 원본 MIT 라이선스와 커밋·파일 해시·무수정 연결 방식은 [Openhago UPSTREAM](tax_brain_mcp/vendor/openhago_withholding/UPSTREAM.md)에 있다. PDF·대조 원시 기록은 원본 프로젝트에 남긴다. [v0.2 독립 검증 요약](docs/verify/v0.2-independent.md), [클라이언트 판정표](docs/verify/v0.2-clients.md), [서버 응답 6개](docs/verify/v0.2-clients/)를 제공한다.
+
+`uv run python scripts/verify_clients.py --suite payroll --client both --label v0.2-payroll-clients`는 9.2의 가상 사원 3명 × 클라이언트 2개 = 6건을 호출한다. `--client claude --limit 1`로 부분 실행할 수 있다. 기존 상속 32건 묶음은 기본값으로 유지된다. 실제 클라이언트 호출 시에만 해당 서비스에 지어낸 예제가 전송되며 기록은 저장할 때 비식별화한다. 서버 실행에는 네트워크가 필요 없다.
+
 ## 로컬 공개본 내보내기
 
 관리자는 커밋한 작업 트리에서 다음 명령으로 공개용 사본을 준비할 수 있다.
-출력 폴더는 원본 저장소 밖의 새 폴더 또는 빈 폴더여야 한다.
+`--out` 출력 폴더는 원본 저장소 밖의 새 폴더 또는 빈 폴더여야 한다.
 
 ```sh
 uv run python scripts/export_public.py --out <출력폴더> --author-name <공개작성자> --author-email <GitHub-noreply-주소>
 ```
 
+기존 공개 저장소의 로컬 사본 위에 한 커밋을 추가하려면 다음을 사용한다.
+
+```sh
+uv run python scripts/export_public.py --onto <공개사본> --author-name <공개작성자> --author-email <GitHub-noreply-주소> --message "tax-brain-mcp v0.2: 근로소득 간이세액표 계산 도구"
+```
+
+`--onto`는 깨끗한 main, 공개 저장소 HTTPS origin, fetch 후 origin/main과 같은 HEAD를 요구한다. 검증 후 추적 파일을 교체하고 새 목록에 없는 추적 파일을 지운다. 검사 실패 시 인덱스를 되돌린 다음 `git checkout -- .`와 `git clean -fd`로 복원한다. 기존 Git 이력·원격 설정은 보존하며 한 커밋만 추가한다. 추가·수정·삭제 목록과 건수를 표준 출력 및 `docs/verify/PUBLISH-CHECK.md`에 기록한다. 푸시하지 않는다.
+
 Git 추적 파일만 대상으로 하며 docs는 스크립트의 명시적 허용 목록에 있는 예제·사용 안내·최종 판정·최종 서버 응답·법령 확인 문서만 포함한다. 원시 클라이언트 실행 기록은 포함하지 않는다.
 현재 로컬 `LAW_OC` 또는 `LAW_MCP_CONFIG`가 가리키는 MCP 설정의 LAW_OC를 메모리에서 읽어 검사한다.
 둘 다 없으면 검사를 생략하지 않고 중단한다. 키를 명령행 인자로 전달하거나 문서에 적지 않는다.
 홈 경로·UUID·허용되지 않은 이메일·현재 LAW_OC·키/토큰/개인키 패턴·인증 파일명·비공개 개발 링크·과거 작성자 이메일·클라이언트 메타데이터 키를 검사한다. 포함된 Markdown 전체의 상대 링크가 빠진 파일을 가리켜도 중단한다.
-실패하면 커밋을 만들지 않으며, 이미 복사한 폴더는 확인용으로 남긴다. 비어 있지 않은 폴더를 자동으로 덮어쓰거나 삭제하지 않는다.
+`--out`에서 실패하면 커밋을 만들지 않으며 이미 복사한 폴더는 확인용으로 남긴다. 이 방식은 비어 있지 않은 폴더를 덮어쓰지 않는다. `--onto`에서 검사에 실패하면 원래 공개 작업 트리로 되돌린다.
 통과하면 사본의 `docs/verify/PUBLISH-CHECK.md`에 출처 커밋·파일 수·검사 건수·포함 문서 목록을 쓰고,
 지정한 작성자·커미터의 단일 커밋을 만든다. 원격 추가·저장소 생성·푸시는 수행하지 않는다.
 

@@ -1,0 +1,11 @@
+License notices
+
+The tax-brain-mcp package is licensed under the MIT license in ../LICENSE.
+The Openhago withholding module and CSV formatting are licensed under the
+unaltered MIT license in vendor/openhago_withholding/LICENSE (Copyright
+2026 OpenHago contributors).
+The inheritance vendor's license is in vendor/upstage_calc/LICENSE.
+
+This notice also preserves the relative LICENSE link in the unmodified
+vendor/openhago_withholding/SOURCE.md. The component licenses above apply
+to their respective files.

@@ -1,10 +1,10 @@
 # 공개본 점검
 
-날짜: 2026-12-01
-원본: 비공개 개발 저장소 기록(커밋 666d303a0db6bd6fe3500bdd29cca8e5a643aaf5)
-전체 파일 수: 116
+날짜: 2026-12-02
+원본: 비공개 개발 저장소 기록(커밋 b98ed4c5287513b689f9d2d0a4f7a9c466b043cf)
+전체 파일 수: 141
 
-추적 파일만 복사했고 이 파일을 추가했다. 기존 Git 이력과 원격 설정은 포함하지 않는다.
+추적 파일을 갱신하고 이 점검 파일을 새로 썼다. 기존 공개 Git 이력과 원격 설정을 보존했다.
 
 | 검사 | 건수 |
 |---|---:|
@@ -69,9 +69,73 @@
 - `docs/verify/2026-12-01-law-recheck.md`
 - `docs/verify/PUBLISH-CHECK.md`
 - `docs/verify/pending-review.md`
+- `docs/verify/v0.2-clients.md`
+- `docs/verify/v0.2-clients/claude-01-payroll_withholding_tax.json`
+- `docs/verify/v0.2-clients/claude-02-payroll_withholding_tax.json`
+- `docs/verify/v0.2-clients/claude-03-payroll_withholding_tax.json`
+- `docs/verify/v0.2-clients/codex-01-payroll_withholding_tax.json`
+- `docs/verify/v0.2-clients/codex-02-payroll_withholding_tax.json`
+- `docs/verify/v0.2-clients/codex-03-payroll_withholding_tax.json`
+- `docs/verify/v0.2-independent.md`
 
-docs 허용 목록 밖의 추적 파일 916개는 비공개 개발 저장소에 보관한다.
-원시 클라이언트 기록과 내부 감사·개발 기록은 포함하지 않는다. 최종 응답 32개는 서버 봉투만 담는다.
+docs 허용 목록 밖의 추적 파일 982개는 비공개 개발 저장소에 보관한다.
+원시 클라이언트 기록과 내부 감사·개발 기록은 포함하지 않는다. 최종 응답 38개는 서버 봉투만 담는다.
 
 이 검사는 알려진 패턴과 현재 로컬 LAW_OC·이전 작성자 이메일의 일치 검사다.
 알려지지 않은 비밀 형식이나 법률 판단의 정확성을 보증하지 않는다.
+
+
+## 이전 공개 커밋 대비 변경
+
+이전 공개 커밋: `0b4544e01aeaf9fee233c5ea27bff2d033f4f60a`
+
+### added: 25
+
+- `.gitattributes`
+- `docs/verify/v0.2-clients.md`
+- `docs/verify/v0.2-clients/claude-01-payroll_withholding_tax.json`
+- `docs/verify/v0.2-clients/claude-02-payroll_withholding_tax.json`
+- `docs/verify/v0.2-clients/claude-03-payroll_withholding_tax.json`
+- `docs/verify/v0.2-clients/codex-01-payroll_withholding_tax.json`
+- `docs/verify/v0.2-clients/codex-02-payroll_withholding_tax.json`
+- `docs/verify/v0.2-clients/codex-03-payroll_withholding_tax.json`
+- `docs/verify/v0.2-independent.md`
+- `scripts/verify_withholding_browser.py`
+- `scripts/verify_withholding_independent.py`
+- `scripts/verify_withholding_recordings.py`
+- `tax_brain_mcp/LICENSE`
+- `tax_brain_mcp/payroll/__init__.py`
+- `tax_brain_mcp/payroll/evidence.py`
+- `tax_brain_mcp/payroll/schema.py`
+- `tax_brain_mcp/payroll/service.py`
+- `tax_brain_mcp/vendor/openhago_withholding/LICENSE`
+- `tax_brain_mcp/vendor/openhago_withholding/SOURCE.md`
+- `tax_brain_mcp/vendor/openhago_withholding/UPSTREAM.md`
+- `tax_brain_mcp/vendor/openhago_withholding/formulas.csv`
+- `tax_brain_mcp/vendor/openhago_withholding/table.csv`
+- `tax_brain_mcp/vendor/openhago_withholding/versions.csv`
+- `tax_brain_mcp/vendor/openhago_withholding/withholding.py`
+- `tests/test_payroll.py`
+
+### modified: 17
+
+- `.gitignore`
+- `LICENSE`
+- `README.md`
+- `docs/verify/PUBLISH-CHECK.md`
+- `pyproject.toml`
+- `scripts/export_public.py`
+- `scripts/redact_evidence.py`
+- `scripts/verify_clients.py`
+- `tax_brain_mcp/inheritance/constants.py`
+- `tax_brain_mcp/inheritance/input_validation.py`
+- `tax_brain_mcp/inheritance/legal_wording.py`
+- `tax_brain_mcp/server.py`
+- `tests/test_evidence_privacy.py`
+- `tests/test_mcp_smoke.py`
+- `tests/test_public_export.py`
+- `tests/test_verify_clients.py`
+- `uv.lock`
+
+### deleted: 0
+
