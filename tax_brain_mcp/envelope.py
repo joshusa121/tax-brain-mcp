@@ -5,15 +5,16 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
-from .inheritance.constants import CITATION_VERSIONS, LAW_CHECKED_DATE, LAW_VERSION
+from .inheritance.constants import CITATION_VERSIONS, LAW_CHECKED_DATE, LAW_VERSION, PATCH_RECHECKED
 from .inheritance.legal_wording import RECHECK_METHOD, rechecked_version
 from .inheritance.report import DISCLAIMER, NOT_INCLUDED, SCOPE
+from .inheritance.verification import RULINGS
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class Basis(BaseModel):
-    종류: Literal["조문", "안내"]
+    종류: Literal["조문", "안내", "해석례"]
     법령: Text
     조항: Text
     시행본: date | None
@@ -22,6 +23,8 @@ class Basis(BaseModel):
     출처: Text
     링크: str | None
     인용문: Text
+    회신일: date | None = None
+    확인범위: str | None = None
 
 
 class ReferenceDates(BaseModel):
@@ -81,6 +84,12 @@ def collect_citations(value) -> list[tuple[str, str, str]]:
 
 def make_basis(citation: tuple[str, str, str], fact: date | None = None) -> Basis:
     law, article, paragraph = citation
+    if citation in RULINGS:
+        ruling_id, scope = RULINGS[citation]
+        return Basis(종류='해석례', 법령=law, 조항=article, 시행본=None, 원문확인일='2026-12-03',
+                     회신일=paragraph, 확인범위=scope, 확인방법='korean-tax get_tax_ruling 재조회; 실행 중 재확인 없음',
+                     출처='국세청 국세법령정보시스템', 링크=f'https://taxlaw.nts.go.kr/qt/USEQTA002P.do?ntstDcmId={ruling_id}',
+                     인용문=f'{law} {article} ({paragraph}): {scope}')
     provision = f"{article} {paragraph}".strip()
     guidance = law.endswith("안내")
     # 원본 LAW_CHECKED는 상증법을 명시한다. 다른 법령까지 대조했다고 주장하지 않는다.
@@ -90,6 +99,9 @@ def make_basis(citation: tuple[str, str, str], fact: date | None = None) -> Basi
               "법제처 원문 대조(원본 보고서 기록, 실행 중 재확인 없음)" if checked else "원본 인용 수록; 개별 시행본·원문 확인 미확인")
     if rechecked := rechecked_version(citation, fact):
         version, checked_date, method = rechecked, "2026-12-01", RECHECK_METHOD
+    if citation in PATCH_RECHECKED:
+        version, checked_date = '2025-10-01', '2026-12-03'
+        method = 'korean-tax law_article(as_of=20251001) 원문 재조회; 실행 중 재확인 없음'
     return Basis(
         종류="안내" if guidance else "조문", 법령=law, 조항=provision,
         시행본=version, 원문확인일=checked_date, 확인방법=method,

@@ -26,14 +26,19 @@ def _checks(rep):
 
 def test_case04_followups_then_zero_checks_and_same_tax():
     it = Intake(**json.loads(EX04.read_text(encoding="utf-8")))
-    assert _ids(it) == ["손자미성년", "감정기관[1]", "감정기간[1]", "담보은행[1]"]  # 상가는 감정가라 임대료 환산 비교(보충적 평가 전용)는 묻지 않는다
+    assert _ids(it) == ['피상속인_외국주소', '상속인.외국주소_있음', '손자미성년',
+                        '담보평가[1].담보유형', '담보평가[1].공동담보', '담보평가[1].신용보증기관_보증액',
+                        '담보평가[1].담보채권_임대보증금중복액', '감정기관[1]', '감정기간[1]', '담보은행[1]']
     before = build_report(it, today=date(2025, 11, 4))
-    assert _checks(before) == ["R05-2", "R11-3"]
+    assert _checks(before) == ["R05-2", "R11-3", "R11-2"]
     q = {x["id"]: x for x in followups(it)}
     assert q["담보은행[1]"]["종류"] == "yesno" and q["감정기관[1]"]["선택지"][1]["값"] == 2 and q["담보은행[1]"]["path"] == "부동산[1].담보채무_금융기관"
     # 되묻기에 모두 답한다(감정가 상가라 임대료 환산 비교는 하지 않는다)
     d = json.loads(EX04.read_text(encoding="utf-8"))
-    d["부동산"][1].update({"감정기관수": 2, "감정평가_기간내": True, "담보채무_금융기관": True})
+    d["부동산"][1].update({"감정기관수": 2, "감정평가_기간내": True, "담보채무_금융기관": True,
+                         '담보유형': '저당권', '공동담보': False, '신용보증기관_보증액': 0, '담보채권_임대보증금중복액': 0})
+    d['피상속인_외국주소'] = False
+    d['상속인']['외국주소_있음'] = False
     d["상속인"]["세대생략_미성년"] = [{"상속유증액": 0}]
     it2 = Intake(**d)
     assert _ids(it2) == []

@@ -32,20 +32,30 @@ class RealEstate(InputModel):
     감정기관수: Literal[1, 2] | None = Field(None, description="감정가일 때 감정기관 수(2는 둘 이상). 기준시가 10억원 이하만 1곳으로 된다(법 제60조⑤, 영 제49조⑥)")
     감정평가_기간내: bool | None = Field(None, description="감정평가서 작성일(가격산정기준일)이 상속개시일 전후 6개월 안인지(영 제49조①2호)")
     담보채무_금융기관: bool | None = Field(None, description="담보채무가 은행 등 금융회사 채무인지. 금융재산공제의 금융채무 판단용(영 제19조④)")
+    담보유형: Literal["저당권", "근저당권", "질권", "양도담보", "담보신탁", "복합담보"] | None = Field(None, description="조건이 다른 여러 채권·서로 다른 담보는 복합담보로 입력하여 평가 확정 보류")
+    채권최고액: int | None = Field(None, ge=0, description="근저당권의 채권최고액. 실제 채권액보다 적으면 이 금액을 사용")
+    신용보증기관_보증액: int | None = Field(None, ge=0, description="영 제63조②의 적격 신용보증기관 보증액. 없음을 확인하면 0")
+    공동담보: bool | None = None
+    공동담보_전체가액: int | None = Field(None, gt=0, description="공동담보 전체 재산의 평가기준일 현재 일반 평가액 합계. 이 재산의 일반 평가액 비율로 안분")
+    담보채권_임대보증금중복액: int | None = Field(None, ge=0, description="최고액·보증·공동담보 안분 조정 후 해당 재산에 중복 계산된 동일 임대보증금 채권액. 조정 담보액까지만 중복 제거. 없음을 확인하면 0")
 
     @model_validator(mode="after")
     def _norm(self):
         if self.최근_시가 == 0:
             self.최근_시가 = None
+        if self.담보채권_임대보증금중복액 is not None and self.담보채권_임대보증금중복액 > min(self.담보채무, self.임대보증금):
+            raise ValueError("담보채권_임대보증금중복액은 담보채무·임대보증금 각각을 넘을 수 없습니다")
+        if self.공동담보 and self.공동담보_전체가액 is not None and self.공동담보_전체가액 < self.일반평가액:
+            raise ValueError("공동담보_전체가액은 해당 재산의 일반 평가액 이상이어야 합니다")
         return self
 
     @property
     def 임대료환산가액(self) -> int:
-        """법 제61조⑤·규칙 제15조의2: 1년 임대료 ÷ 12% + 임대보증금. 연임대료가 없으면 0."""
-        return (self.연임대료 * 100 // 12 + self.임대보증금) if self.연임대료 > 0 else 0
+        """영 제50조⑦: 임대료가 0원인 경우에도 임대보증금을 더한다."""
+        return self.연임대료 * 100 // 12 + self.임대보증금
 
     @property
-    def 평가액(self) -> int:
+    def 일반평가액(self) -> int:
         """실제로 상속재산가액에 넣는 금액: 최근 시가가 있으면 그 값(법 제60조①②), 시가 없이 보충적 평가면 임대료 환산가액과 비교해 큰 금액(법 제61조⑤)."""
         if self.최근_시가 is not None:
             return self.최근_시가
@@ -54,7 +64,45 @@ class RealEstate(InputModel):
         return self.가액
 
     @property
+    def 담보_미확인(self) -> list[str]:
+        if not self.담보채무:
+            return []
+        if self.담보유형 == '복합담보' or (self.공동담보 and self.담보유형 not in (None, '저당권', '근저당권')):
+            return ['담보유형']  # 채권별 조정 명세를 이 단일 행 모델로 확정하지 않는다.
+        required = ['담보유형', '공동담보', '신용보증기관_보증액']
+        if self.담보유형 == '근저당권':
+            required.append('채권최고액')
+        if self.공동담보:
+            required.append('공동담보_전체가액')
+        if self.임대보증금:
+            required.append('담보채권_임대보증금중복액')
+        return [name for name in required if getattr(self, name) is None]
+
+    @property
+    def 담보특례가액(self) -> int | None:
+        """법 제66조·영 제63조. 복수 채권은 동일 조건의 합계만 입력한다."""
+        if self.담보_미확인:
+            return None
+        if not self.담보채무:
+            return self.임대보증금
+        debt = self.담보채무
+        if self.담보유형 == '근저당권' and self.채권최고액 is not None:
+            debt = min(debt, self.채권최고액)
+        if self.담보유형 in ('저당권', '근저당권', '질권'):
+            debt = max(debt - (self.신용보증기관_보증액 or 0), 0)
+        if self.공동담보:
+            debt = debt * self.일반평가액 // self.공동담보_전체가액
+        return debt + self.임대보증금 - min(debt, self.담보채권_임대보증금중복액 or 0)
+
+    @property
+    def 평가액(self) -> int:
+        # 특례 정보 부족이면 일반 평가액을 잠정 사용하고 보고서에서 평가 확정을 보류한다.
+        return max(self.일반평가액, self.담보특례가액 or 0)
+
+    @property
     def 평가기준_적용(self) -> str:
+        if (self.담보특례가액 or 0) > self.일반평가액:
+            return "담보특례"
         if self.최근_시가 is not None:
             return "시가"
         if self.평가기준 in ("공시가격", "모름") and self.임대료환산가액 > self.가액:
@@ -93,6 +141,17 @@ class CohabitingHouse(InputModel):
     동거10년이상: bool | None = None
     상속인_무주택: bool | None = None
     일세대일주택: bool | None = None
+    취득자관계: Literal["직계비속", "대습상속한 직계비속의 배우자", "배우자", "기타"] | None = None
+    동거상속인_주택상속: bool | None = None
+    계속동거: bool | None = Field(None, description="상속개시일부터 소급해 계속 동거. 제23조의2② 인정 사유는 계속성만 인정하고 부동거 기간은 제외")
+    미성년기간_제외확인: bool | None = Field(None, description="동거10년이상 판정에서 미성년 기간과 제23조의2② 부동거 기간을 제외했는지")
+
+    def 요건(self) -> dict[str, bool | None]:
+        return {'10년 이상 동거': self.동거10년이상, '10년 이상 1세대 1주택': self.일세대일주택,
+                '상속인 무주택(또는 공동 1세대 1주택)': self.상속인_무주택,
+                '대상 상속인 관계': None if self.취득자관계 is None else self.취득자관계 in ('직계비속', '대습상속한 직계비속의 배우자'),
+                '동거한 상속인이 주택 상속': self.동거상속인_주택상속, '계속 동거': self.계속동거,
+                '미성년·부동거 기간 제외': self.미성년기간_제외확인}
 
     @model_validator(mode="after")
     def _check_debt(self):
@@ -106,10 +165,11 @@ class MinorSkip(InputModel):
     할증 비율의 분자에는 상속·유증액만 쓴다(4차 감수 1부 1·4)."""
 
     상속유증액: int = Field(ge=0, description="그 미성년자가 상속·유증으로 받는 상속재산가액(사전증여 제외)")
-    사전증여_재산가액: int = Field(0, ge=0, description="그 미성년자가 받아 상속재산에 가산된 증여재산가액(법 제13조①). 과세표준이 아니라 재산가액. 모르면 unknown에 적는다")
+    사전증여_재산가액: int | None = Field(None, ge=0, description="그 미성년자가 받아 상속재산에 가산된 증여재산가액(법 제13조①). 없음을 확인하면 0, 모르면 None. 과세표준이 아니라 재산가액")
 
 
 class Heirs(InputModel):
+    외국주소_있음: bool | None = Field(None, description="상속인 중 한 명이라도 외국에 주소가 있는지. 국적·거주자 여부와 별도")
     배우자: bool = True
     자녀수: int = Field(0, ge=0)
     미성년자녀_나이: list[Annotated[int, Field(ge=0)]] = Field(default_factory=list, description="만 나이(19세 미만)")
@@ -161,6 +221,7 @@ class HeirShare(InputModel):
 class Intake(InputModel):
     상속개시일: date
     거주자: bool = True
+    피상속인_외국주소: bool | None = Field(None, description="피상속인의 외국 주소 여부. 거주자 판정(국내 주소 또는 183일 이상 거소)과 별도")
     상속인: Heirs = Field(default_factory=Heirs)
     부동산: list[RealEstate] = Field(default_factory=list)
     금융재산: int = Field(0, ge=0, description="예금·주식·펀드 등 합계")
@@ -195,6 +256,27 @@ class Intake(InputModel):
         return self
 
     # ---- 파생값 ----
+    @property
+    def 신고_외국주소(self) -> bool:
+        return self.피상속인_외국주소 is True or self.상속인.외국주소_있음 is True
+
+    @property
+    def 주소_미확인(self) -> list[str]:
+        fields = []
+        if self.피상속인_외국주소 is None:
+            fields.append('피상속인_외국주소')
+        if self.상속인.외국주소_있음 is None:
+            fields.append('상속인.외국주소_있음')
+        return fields
+
+    def 동거주택_요건(self) -> dict[str, bool | None]:
+        if self.동거주택 is None:
+            return {}
+        reqs = self.동거주택.요건()
+        if self.배우자_단독상속():
+            reqs['대상 상속인 관계'] = False
+        return reqs
+
     @property
     def 총상속재산(self) -> int:
         """부동산은 평가액(최근 시가 우선, 보충적 평가면 임대료 환산가액과 비교)으로 더한다."""
@@ -285,7 +367,7 @@ class Intake(InputModel):
         h = self.상속인
         if h.세대생략_상속액 <= 0:
             return None
-        items = [{"amount": m.상속유증액, "minor": True, "threshold_base": m.상속유증액 + m.사전증여_재산가액}
+        items = [{"amount": m.상속유증액, "minor": True, "threshold_base": m.상속유증액 + (m.사전증여_재산가액 or 0)}
                  for m in h.세대생략_미성년 if m.상속유증액 > 0]
         rest = h.세대생략_상속액 - sum(m.상속유증액 for m in h.세대생략_미성년)
         if rest > 0:
@@ -315,9 +397,7 @@ class Intake(InputModel):
                 "legal_share": f"{share.numerator}/{share.denominator}",
             }
         cohab = None
-        if self.동거주택 is not None and all(
-            v is True for v in (self.동거주택.동거10년이상, self.동거주택.상속인_무주택, self.동거주택.일세대일주택)
-        ):
+        if self.동거주택 is not None and all(v is True for v in self.동거주택_요건().values()):
             cohab = {"value": self.동거주택.가액, "secured_debt": self.동거주택.담보채무}
         minors = [max(19 - a, 0) for a in h.미성년자녀_나이]
         return dict(

@@ -118,8 +118,9 @@ def test_builtins_and_review_tax_unchanged(index):
     intake, today, expected = example(EXAMPLES[index])
     before = json.loads((Path(__file__).parents[1] / f'tests/fixtures/followup3/{index+1:02}-before.json').read_text(encoding='utf-8'))
     out = server.inheritance_split_plans(intake, today=today)
-    # 개인 행·세액·2차 상속을 포함한 분할안 전체 비교. 루트의 요청된 안내 변경은 별도 검사한다.
-    assert out['결과']['분할안'] == before['결과']['분할안']
+    # v0.2.1의 근거 연결·미확인 필드만 제외. 기존 개인 행·세액·2차 상속 금액은 그대로 비교한다.
+    added = {'근거', '세액_근거', '이차_계산', '미확인'}
+    assert [{k: v for k, v in row.items() if k not in added} for row in out['결과']['분할안']] == before['결과']['분할안']
     assert server.inheritance_review(intake, today=today)['결과']['세액']['납부할세액'] == expected
     if index == 3:
         p = next(p for p in out['결과']['분할안'] if p['이름'] == '지금 입력한 몫')

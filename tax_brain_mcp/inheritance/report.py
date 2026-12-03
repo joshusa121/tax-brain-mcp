@@ -12,6 +12,7 @@ from .rules import deadline_note, filing_deadline, filing_due_date, run_rules
 from .scenarios import spouse_split_table
 from .schema import Intake
 from .constants import LAW_AS_OF, LAW_CHECKED
+from .verification import review_caveats, PRESUMED_RULINGS, SKIP_RULING, ADDRESS_RULING
 
 DISCLAIMER = (
     "이 보고서는 입력한 내용만으로 계산한 사전 점검 추정치입니다. 재산 평가, 사전증여, 분할 방식에 따라 실제 세액은 달라집니다. "
@@ -39,8 +40,8 @@ def filing_status(rep: dict) -> str:
 
 def build_report(intake: Intake, today: date | None = None) -> dict:
     today = today or date.today()
-    deadline_법정 = filing_deadline(intake.상속개시일, 외국주소=not intake.거주자)
-    deadline = filing_due_date(intake.상속개시일, 외국주소=not intake.거주자)  # 토·일·공휴일이면 다음날(국세기본법 제5조①, 4차 감수 1)
+    deadline_법정 = filing_deadline(intake.상속개시일, 외국주소=intake.신고_외국주소)
+    deadline = filing_due_date(intake.상속개시일, 외국주소=intake.신고_외국주소)
     # 신고 접수일이 있으면 그 날짜로 기한 내/후를 판정한다. 없으면 '기한 내 신고 예정'이라 답했어도 기한이 지났으면
     # 기한 후 신고로 계산한다(법 제69조①은 제67조 기한 내 신고만). 신고 여부 미확인 상태는 R10이 확인 항목으로 낸다.
     if intake.신고접수일 is not None:
@@ -61,6 +62,14 @@ def build_report(intake: Intake, today: date | None = None) -> dict:
         if key not in seen:
             seen.add(key)
             citations.append([b[0], b[1], b[2]])
+    extra_basis = (PRESUMED_RULINGS if intake.추정상속 else []) + ([SKIP_RULING] if intake.상속인.세대생략_상속액 else [])
+    if intake.신고_외국주소 or intake.주소_미확인:
+        extra_basis.append(('상속세 및 증여세법', '제67조', '④'))
+        extra_basis.append(ADDRESS_RULING)
+    for b in extra_basis:
+        if b not in seen:
+            seen.add(b)
+            citations.append(list(b))
     for fd in findings:
         for b in fd.근거:
             if b not in seen:
@@ -103,6 +112,7 @@ def build_report(intake: Intake, today: date | None = None) -> dict:
         "점검": [f.to_dict() for f in findings],
         "분할시나리오": scenarios,
         "확인필요_입력": list(intake.unknown),
+        "미확인": review_caveats(intake),
         "미반영": NOT_INCLUDED,
         "적용범위": SCOPE,
         "근거": citations,
@@ -183,6 +193,8 @@ def render_markdown(rep: dict) -> str:
     shift = deadline_note(date.fromisoformat(rep.get("신고기한_법정말일", rep["신고기한"])), date.fromisoformat(rep["신고기한"]))
     L.append(f"- 신고기한: {rep['신고기한']}{('(' + shift[2:] + ')') if shift else ''} → {status}")
     L.append(f"- 적용 범위: {rep.get('적용범위', SCOPE)}\n")
+    for note in rep.get('미확인', []):
+        L.append(f'- 주의: {note}')
     L.append("## 1. 예상 세액\n")
     L.append("| 단계 | 금액 |\n|---|---|")
     presumed = s.get("추정상속재산", 0)

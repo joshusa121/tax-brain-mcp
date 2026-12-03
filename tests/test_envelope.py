@@ -80,7 +80,7 @@ def test_initial_partial_and_completed_intake():
     partial = inheritance_intake({'간주상속재산': 100})
     assert partial['결과']['질문'][0]['path'] == '상속개시일'
     assert any(q['id'] == '보험수령인' for q in partial['결과']['질문'])
-    completed = inheritance_intake({'상속개시일': LAW_VERSION})
+    completed = inheritance_intake({'상속개시일': LAW_VERSION, '피상속인_외국주소': False, '상속인': {'외국주소_있음': False}})
     assert completed['결과']['질문'] == []
     assert completed['근거']  # 신고기한 입력기준 자체의 원본 근거
 

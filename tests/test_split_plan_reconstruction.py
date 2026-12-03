@@ -22,7 +22,7 @@ def test_examples01_to03_entire_response_unchanged(index):
     def without_guidance(value):
         if isinstance(value, dict):
             return {k: without_guidance(v) for k, v in value.items()
-                    if k not in {'안내', '근거', '미반영', '미확인'}}
+                    if k not in {'안내', '근거', '미반영', '미확인', '세액_근거', '이차_계산'}}
         if isinstance(value, list):
             # 가정에 추가된 동일 미반영 안내 한 줄만 제외하고 기존 가정은 계속 묶는다.
             return [without_guidance(v) for v in value if v != COMPENSATION_NOT_INCLUDED]
@@ -81,7 +81,8 @@ def test_specific_legacy_warning_and_separate_citation_dates():
     assert '사용자 제공 확인 기록' in basis[0]['확인방법']
     assert out['기준일']['법령시행본'] == '2025-10-01'
     assert out['기준일']['원문확인일'] == '2026-11-05'
-    versions = {'제1008조': '2026-03-17', '제1115조 ①': '2025-10-01'}
+    # 실제 계산 근거를 보존하면서 대습상속 근거도 분할안 봉투에 포함된다(F4).
+    versions = {'제1008조': '2026-03-17', '제1115조 ①': '2025-10-01', '제1001조': '2026-03-17'}
     rechecked = {b['조항']: b for b in out['근거'] if b['법령'] == '민법' and b['조항'] in versions}
     assert set(rechecked) == set(versions)
     for article, version in versions.items():

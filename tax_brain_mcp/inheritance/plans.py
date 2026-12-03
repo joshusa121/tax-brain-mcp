@@ -138,13 +138,14 @@ def _amounts(intake: Intake, heirs: list[dict], plan: dict) -> list[int]:
     return _split(net, [Fraction(1)] * len(heirs))
 
 
-def _second_inheritance(intake: Intake, spouse_amount: int, today: date | None) -> int | None:
+def _second_inheritance(intake: Intake, spouse_amount: int, today: date | None) -> dict | None:
     """배우자가 받은 몫이 자녀(또는 직계존속 없이 자녀만)에게 다시 상속될 때의 세액. 자녀가 없으면 계산하지 않는다."""
     if spouse_amount <= 0 or intake.상속인.자녀수 == 0:
         return None
     d2 = Intake(상속개시일=intake.상속개시일, 거주자=True, 상속인={"배우자": False, "자녀수": intake.상속인.자녀수},
                 기타재산=spouse_amount, 기한내신고_예정=True)
-    return build_report(d2, today=today)["세액"]["납부할세액"]
+    rep = build_report(d2, today=today)
+    return {'납부할세액': rep['세액']['납부할세액'], '근거': rep['근거'], '세액_근거': rep['세액_근거'], '미확인': rep['미확인']}
 
 
 def _with_legacy_assumption(result: dict, intake: Intake) -> dict:
@@ -189,6 +190,8 @@ def split_plans(intake: Intake, plans: list[dict] | None = None, today: date | N
     # 유류분 기초재산(참고치)
     reserve_base = net + intake.상속인외_유증액 + g.배우자에게_10년 + g.상속인에게_10년 + g.그외에게_5년
     rows: list[dict] = []
+    calculation_basis = list(base_rep['근거'])
+    unverified = list(base_rep.get('미확인', []))
     for p in plan_list:
         amts = _amounts(intake, heirs, p)
         heir_alloc_base = alloc_base - sum(h.상속재산_취득액 for h in legatees)
@@ -207,7 +210,13 @@ def split_plans(intake: Intake, plans: list[dict] | None = None, today: date | N
         s = rep["세액"]
         per = (rep["계산내역"].get("상속인별") or {})
         per_rows = {x["표시"]: x for x in per.get("상속인", [])} if per and not per.get("안분_보류") else {}
-        second = _second_inheritance(intake, sp_amt or 0, today) if intake.상속인.배우자 else None
+        second_rep = _second_inheritance(intake, sp_amt or 0, today) if intake.상속인.배우자 else None
+        second = second_rep['납부할세액'] if second_rep else None
+        calculation_basis.extend(rep['근거'])
+        unverified.extend(rep.get('미확인', []))
+        if second_rep:
+            calculation_basis.extend(second_rep['근거'])
+            unverified.extend('2차 상속 가정: ' + note for note in second_rep['미확인'])
         heirs_out = []
         for h, old, a in zip(heirs, prior_heirs, amts):
             legal_amt = int(Fraction(net) * h["법정상속분"])
@@ -227,6 +236,8 @@ def split_plans(intake: Intake, plans: list[dict] | None = None, today: date | N
                               "유류분": None, "유류분_미달": None,
                               "납부할세액": per_rows.get(label, {}).get("납부할세액")})
         rows.append({"이름": p.get("이름") or "직접 만든 안", "추가": bool(p.get("추가")), "배우자_실제상속액": sp_amt, "상속인": heirs_out,
+                     "근거": rep['근거'], "세액_근거": rep['세액_근거'], "이차_계산": second_rep,
+                     "미확인": rep.get('미확인', []),
                      "납부할세액": s["납부할세액"], "상속공제_합계": s["상속공제_합계"], "배우자상속공제": rep["계산내역"].get("배우자상속공제", 0),
                      "이차_납부할세액": second, "합계": s["납부할세액"] + (second or 0), "안분_보류": per.get("안분_보류") if per else None,
                      "배지": [], "유류분_미달자": [x["표시"] for x in heirs_out if x["유류분_미달"]]})
@@ -273,6 +284,8 @@ def split_plans(intake: Intake, plans: list[dict] | None = None, today: date | N
         elif len(ties) > 1 and worst_tie["합계"] != best2["합계"]:
             checks.append({"수준": "정보", "제목": f"이번 세금은 같지만 두 번 합치면 '{best2['이름']}'이 '{worst_tie['이름']}'보다 {worst_tie['합계'] - best2['합계']:,}원 적다",
                            "내용": f"배우자공제 한도에 닿으면 배우자가 더 받아도 이번 세금은 줄지 않는다. {fmt(best2)}, {fmt(worst_tie)}.{tail}", "조치": "이번 세금이 같다면 두 번 합친 금액과 가족의 뜻으로 고른다", "근거": [[LAW, "제30조", "①"], [LAW, "제30조", "②"], [LAW, "제19조", "①"]]})
-    return _with_legacy_assumption({"분할안": rows, "확인": checks, "가정": ASSUMPTIONS, "근거": BASIS,
+    return _with_legacy_assumption({"분할안": rows, "확인": checks, "가정": ASSUMPTIONS,
+            "근거": [list(b) for b in dict.fromkeys(tuple(b) for b in [*BASIS, *calculation_basis])],
+            "미확인": list(dict.fromkeys(unverified)),
             "상속인": [h["표시"] for h in rows[0]["상속인"]], "분할가능_순재산": net,
             "세금안분_기준": alloc_base, "유류분_기초재산": reserve_base}, intake)

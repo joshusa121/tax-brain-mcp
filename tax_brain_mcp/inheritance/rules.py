@@ -16,6 +16,7 @@ from typing import Literal
 
 from .holidays import has_table, next_business_day
 from .schema import Intake
+from .verification import FILING_CREDIT_GUIDANCE, PRESUMED_RULINGS
 
 Level = Literal["주의", "확인", "정보"]
 Basis = tuple[str, str, str]  # (법령, 조, 항)
@@ -210,7 +211,7 @@ def run_rules(intake: Intake, calc: dict, today: date | None = None) -> list[Fin
 
     # R03·R04 배우자
     if h.배우자:
-        fd = filing_deadline(intake.상속개시일, 외국주소=not intake.거주자)
+        fd = filing_deadline(intake.상속개시일, 외국주소=intake.신고_외국주소)
         sd = spouse_split_deadline(fd)
         sd_법정 = add_months(fd + timedelta(days=1), 9) - timedelta(days=1)
         sd_note = deadline_note(sd_법정, sd)
@@ -285,10 +286,10 @@ def run_rules(intake: Intake, calc: dict, today: date | None = None) -> list[Fin
     # R06 동거주택
     if intake.동거주택 is not None:
         d = intake.동거주택
-        reqs = {"10년 이상 동거": d.동거10년이상, "10년 이상 1세대 1주택": d.일세대일주택, "상속인 무주택(또는 공동 1세대 1주택)": d.상속인_무주택}
+        reqs = intake.동거주택_요건()
         missing = [k for k, v in reqs.items() if v is None]
         failed = [k for k, v in reqs.items() if v is False]
-        if missing:
+        if missing and not failed:
             f.append(Finding("R06", "동거주택 상속공제 요건 미확인", "확인",
                              f"확인 안 된 요건: {', '.join(missing)}. 요건을 모두 갖추면 주택가액(담보채무 차감)의 100%를 6억원 한도로 공제한다. 현재 계산에는 넣지 않았다.",
                              [(LAW, "제23조의2", "①")], "주민등록 초본·등기부로 동거·보유 이력 확인"))
@@ -385,16 +386,16 @@ def run_rules(intake: Intake, calc: dict, today: date | None = None) -> list[Fin
                          [(LAW, "제3조의2", "①"), (LAW, "제3조의2", "③"), (DECREE, "제3조", "①"), (DECREE, "제3조", "③")]))
 
     # R10 신고기한·신고세액공제 — 기한은 국세기본법 제5조①(토·일·공휴일이면 다음날)을 적용한 날짜(4차 감수 1)
-    fd_법정 = filing_deadline(intake.상속개시일, 외국주소=not intake.거주자)
-    fd = filing_due_date(intake.상속개시일, 외국주소=not intake.거주자)
+    fd_법정 = filing_deadline(intake.상속개시일, 외국주소=intake.신고_외국주소)
+    fd = filing_due_date(intake.상속개시일, 외국주소=intake.신고_외국주소)
     fd_note = deadline_note(fd_법정, fd)
     fd_basis = [(NTBA, "제5조", "①")] if fd_note else []
     left = (fd - today).days
-    months = "9" if not intake.거주자 else "6"
+    months = "9" if intake.신고_외국주소 else "6"
     lump = "다만 배우자 단독상속이므로 일괄공제는 적용하지 않았다(제21조②)." if intake.배우자_단독상속() else "기한 후라도 신고하면 일괄공제는 선택할 수 있다(제21조①)."
     if intake.신고접수일 is not None and intake.신고접수일 <= fd:
         f.append(Finding("R10", "기한 내 신고 완료", "정보",
-                         f"신고 접수일 {intake.신고접수일.isoformat()}이 신고기한 {fd.isoformat()}(상속개시일이 속한 달의 말일부터 {months}개월{fd_note}) 안이다. 산출세액에서 증여세액공제 등 법정 차감액을 뺀 금액의 3%를 신고세액공제로 넣었다(제69조①1호·2호, 현재 {_won(r.get('신고세액공제', 0))}).",
+                         f"신고 접수일 {intake.신고접수일.isoformat()}이 신고기한 {fd.isoformat()}(상속개시일이 속한 달의 말일부터 {months}개월{fd_note}) 안이다. {FILING_CREDIT_GUIDANCE} (제69조①1호·2호, 현재 {_won(r.get('신고세액공제', 0))}).",
                          [(LAW, "제67조", "①"), (LAW, "제69조", "①")] + fd_basis))
     elif intake.신고접수일 is not None:
         late = (intake.신고접수일 - fd).days
@@ -404,9 +405,9 @@ def run_rules(intake: Intake, calc: dict, today: date | None = None) -> list[Fin
                          "접수증으로 접수일 확인, 가산세는 세무사 계산"))
     elif left < 0:
         alt = ""
-        if intake.거주자:
+        if intake.주소_미확인 and not intake.신고_외국주소:
             fd9 = filing_due_date(intake.상속개시일, 외국주소=True)
-            alt = f" 피상속인이나 상속인 전원이 외국에 주소를 둔 경우에는 기한이 9개월({fd9.isoformat()})이라(제67조④) 아직 기한 안일 수 있다."
+            alt = f" 피상속인이나 상속인 중 외국에 주소를 둔 사람이 있는 경우에는 기한이 9개월({fd9.isoformat()})이라(제67조④) 아직 기한 안일 수 있다."
         f.append(Finding("R10", "신고기한 경과: 신고 여부 확인", "주의",
                          f"신고기한 {fd.isoformat()}(상속개시일이 속한 달의 말일부터 {months}개월{fd_note})이 판정 기준일({today.isoformat()}) 기준 {-left}일 지났다. 입력에 신고 접수일이 없어 기한 후 신고로 보고 신고세액공제 3%를 넣지 않았다. "
                          f"이미 신고했다면 접수증과 접수일을 확인한다(기한 안 접수였으면 3% 공제가 다시 붙는다). 아직 신고하지 않았다면 기한 후 신고를 준비한다(국세기본법 제45조의3①). {lump}{alt} "
@@ -415,7 +416,7 @@ def run_rules(intake: Intake, calc: dict, today: date | None = None) -> list[Fin
                          "신고 접수증 확인 → 미신고면 즉시 기한 후 신고"))
     else:
         f.append(Finding("R10", "신고기한과 신고세액공제", "주의" if left < 60 else "정보",
-                         f"신고기한 {fd.isoformat()}(상속개시일이 속한 달의 말일부터 {months}개월{fd_note}). 오늘 기준 {left}일 남음. 기한 내 신고하면 산출세액에서 증여세액공제 등 법정 차감액을 뺀 금액의 3%를 공제한다(제69조①1호·2호). 이 사례의 차감액은 {_won(r.get('증여세액공제', 0))}, 신고세액공제는 {_won(r.get('신고세액공제', 0))}.",
+                         f"신고기한 {fd.isoformat()}(상속개시일이 속한 달의 말일부터 {months}개월{fd_note}). 오늘 기준 {left}일 남음. {FILING_CREDIT_GUIDANCE} (제69조①1호·2호). 이 사례의 차감액은 {_won(r.get('증여세액공제', 0))}, 신고세액공제는 {_won(r.get('신고세액공제', 0))}.",
                          [(LAW, "제67조", "①"), (LAW, "제67조", "④"), (LAW, "제69조", "①")] + fd_basis))
     if not has_table(fd.year):
         f.append(Finding("R10-1", "공휴일 표 없음: 기한 재확인", "확인",
@@ -426,7 +427,7 @@ def run_rules(intake: Intake, calc: dict, today: date | None = None) -> list[Fin
     priced = [re for re in intake.부동산 if re.최근_시가 is not None]
     if priced:
         f.append(Finding("R11-0", "최근 시가로 평가한 부동산", "정보",
-                         "; ".join(f"{re.종류} {_won(re.가액)}({re.평가기준}) → 최근 거래·감정가 {_won(re.최근_시가)}으로 평가" for re in priced)
+                         "; ".join(f"{re.종류} {_won(re.가액)}({re.평가기준}) → 최근 거래·감정가 {_won(re.최근_시가)}으로 일반 평가, 담보 특례 비교 후 적용액 {_won(re.평가액)}" for re in priced)
                          + ". 상속개시일 전후 6개월 안의 매매·감정·유사 매매사례가액은 시가로 본다(제60조②, 영 제49조①). 그 금액의 날짜와 근거 서류(계약서·감정평가서)를 확인한다.",
                          [(LAW, "제60조", "②"), (DECREE, "제49조", "①")]))
     weak = [re for re in intake.부동산 if re.평가기준 in ("공시가격", "모름") and re.최근_시가 is None]
@@ -438,11 +439,11 @@ def run_rules(intake: Intake, calc: dict, today: date | None = None) -> list[Fin
                          "평가기간 내 유사 매매사례·감정평가 확인"))
     rented = [re for re in intake.부동산 if re.임대보증금 > 0 and re.연임대료 > 0 and re.최근_시가 is None and re.평가기준 in ("공시가격", "모름")]
     for re in rented:
-        used = re.평가기준_적용 == "임대료환산"
+        used = re.임대료환산가액 > re.가액
         f.append(Finding("R11-1", "임대료 환산가액과 비교한 평가", "정보",
                          f"{re.종류}: 1년 임대료 {_won(re.연임대료)} ÷ 12% + 보증금 {_won(re.임대보증금)} = 환산가액 {_won(re.임대료환산가액)}. 입력 가액 {_won(re.가액)}({re.평가기준})과 비교해 "
                          + (f"큰 쪽인 환산가액 {_won(re.임대료환산가액)}으로 평가했다" if used else f"입력 가액이 더 커서 그대로 두었다")
-                         + "(제61조⑤, 영 제50조⑦, 규칙 제15조의2). 감정가는 이 비교 대상이 아니다.",
+                         + f"(제61조⑤, 영 제50조⑦, 규칙 제15조의2). 감정가는 이 비교 대상이 아니다. 담보 특례 비교 후 적용액은 {_won(re.평가액)}이다.",
                          [(LAW, "제61조", "⑤"), (DECREE, "제50조", "⑦"), (RULE, "제15조의2", "")]))
     leased = [re for re in intake.부동산 if re.임대보증금 > 0 and re.연임대료 == 0 and re.최근_시가 is None and re.평가기준 in ("공시가격", "모름")]  # 감정가·시가는 임대료 환산 비교 대상이 아니다(제61조⑤는 보충적 평가액과 비교)
     if leased:
@@ -476,10 +477,11 @@ def run_rules(intake: Intake, calc: dict, today: date | None = None) -> list[Fin
                          f"감정평가수수료는 영수증으로 확인해 과세표준에서 뺀다(영 제20조의3, 현재 입력 {_won(fee)}).",
                          [(LAW, "제60조", "②"), (LAW, "제60조", "⑤"), (DECREE, "제49조", "①"), (DECREE, "제49조", "⑥"), (DECREE, "제20조의3", "")],
                          "감정평가서(기준일·작성일·기관 수)·기준시가·수수료 영수증 확인"))
-    secured = [re for re in intake.부동산 if re.담보채무 > 0]
+    secured = [re for re in intake.부동산 if re.담보채무 > 0 or re.임대보증금 > 0]
     if secured:
         f.append(Finding("R11-2", "저당권 설정 재산의 평가 특례", "정보",
-                         f"담보채무가 있는 부동산 {len(secured)}건. 시가·보충적 평가액과 그 재산이 담보하는 채권액 중 큰 금액으로 평가한다. 근저당권은 채권최고액이 아니라 평가기준일 현재 실제 담보하는 채권액이 기준이고, 채권최고액이 그보다 적을 때만 최고액을 쓴다. 전세금·임대보증금도 담보 채권액에 합산된다.",
+                         f"담보·임대보증금이 있는 부동산 {len(secured)}건. 시가·보충적 평가액과 조정한 담보채권액 중 큰 금액을 실제 평가액에 반영한다. 근저당 채권최고액 한도·적격 신용보증기관 보증액 차감·공동담보 안분·동일 임대보증금 중복을 조정한다. "
+                         + '; '.join(f"일반 평가액 {_won(re.일반평가액)}, 특례가액 {_won(re.담보특례가액) if re.담보특례가액 is not None else '미확인'}, 적용액 {_won(re.평가액)}" for re in secured),
                          [(LAW, "제66조", ""), (DECREE, "제63조", "①"), (DECREE, "제63조", "②")]))
 
     # R13 단기재상속 세액공제
@@ -518,4 +520,11 @@ def run_rules(intake: Intake, calc: dict, today: date | None = None) -> list[Fin
     for i, note in enumerate(j.get("확인필요", []) or [], 1):
         f.append(Finding(f"C{i:02d}", "계산 모듈 확인 필요", "확인", note, []))
 
+    for item in f:
+        if item.id == 'R02' and intake.추정상속:
+            item.근거.extend(PRESUMED_RULINGS)
+        if item.id == 'R11-2' and any(re.담보_미확인 for re in secured):
+            item.수준 = '확인'
+            item.내용 += ' 담보 평가 확정 보류: 미확인 재산은 일반 평가액만 잠정 사용했다. 세액과 분할안도 미확정이다.'
+            item.조치 = '등기부·부채증명서·보증서·공동담보 평가명세·임대차계약서 확인'
     return f

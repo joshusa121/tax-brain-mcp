@@ -164,7 +164,8 @@ def test_cohabiting_house_requirements():
     rep = build_report(base_intake(동거주택=house), today=date(2025, 11, 4))
     r06 = next(f for f in rep["점검"] if f["id"] == "R06")
     assert r06["수준"] == "확인" and rep["계산내역"]["동거주택상속공제"] == 0
-    house2 = CohabitingHouse(가액=600 * M, 동거10년이상=True, 상속인_무주택=True, 일세대일주택=True)
+    house2 = CohabitingHouse(가액=600 * M, 동거10년이상=True, 상속인_무주택=True, 일세대일주택=True,
+                            취득자관계='직계비속', 동거상속인_주택상속=True, 계속동거=True, 미성년기간_제외확인=True)
     rep2 = build_report(base_intake(동거주택=house2), today=date(2025, 11, 4))
     assert rep2["계산내역"]["동거주택상속공제"] == 600 * M  # 한도 6억(법 제23조의2①)
 
@@ -304,7 +305,8 @@ def test_filing_credit_wording_mentions_deductions():
     """2차 감수 9: 신고세액공제는 '산출세액 − 법정 차감액'의 3%(제69조①)."""
     rep = build_report(base_intake(), today=date(2025, 11, 4))
     r10 = next(f for f in rep["점검"] if f["id"] == "R10")
-    assert "법정 차감액을 뺀 금액의 3%" in r10["내용"] and "3,400,714원" in r10["내용"]
+    assert "세대생략 가산액을 포함한 산출세액에서 징수유예액과 법정 공제·감면액을 뺀 금액의 3%" in r10["내용"]
+    assert "3,400,714원" in r10["내용"]
 
 
 def test_payable_amount_truncates_to_ten_won():
