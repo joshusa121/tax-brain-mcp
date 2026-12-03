@@ -8,7 +8,7 @@ from mcp.client.stdio import stdio_client
 
 from tax_brain_mcp.envelope import EvidenceEnvelope
 
-EXPECTED = ['inheritance_deadlines', 'inheritance_intake', 'inheritance_review', 'inheritance_split_plans', 'payroll_withholding_tax']
+EXPECTED = ['employee_insurance_estimate', 'employee_insurance_rules', 'inheritance_deadlines', 'inheritance_intake', 'inheritance_review', 'inheritance_split_plans', 'payroll_withholding_tax']
 
 
 def test_stdio_list_and_call():
@@ -53,4 +53,16 @@ def test_stdio_list_and_call():
                     assert not unsupported.isError
                     envelope = unsupported.structuredContent or json.loads(unsupported.content[0].text)
                     assert envelope['결과']['오류'] and envelope['미확인']
+                from tax_brain_mcp.insurance.evidence import InsuranceEnvelope
+                for tool in ('employee_insurance_rules', 'employee_insurance_estimate'):
+                    called = await session.call_tool(tool, {'insurance':{'보험월':'2026-11'}})
+                    assert not called.isError
+                    envelope = called.structuredContent or json.loads(called.content[0].text)
+                    InsuranceEnvelope.model_validate(envelope)
+                    invalid = await session.call_tool(tool, {'insurance':{'보험월':'2026-13'}})
+                    assert invalid.isError
+                unsupported = await session.call_tool('employee_insurance_estimate', {'insurance':{'보험월':'2027-01'}})
+                assert not unsupported.isError
+                envelope = unsupported.structuredContent or json.loads(unsupported.content[0].text)
+                assert envelope['결과']['오류'] and '준비상태' in envelope['결과']
     asyncio.run(run())

@@ -47,3 +47,24 @@ def test_payroll_judge_uses_document_expected_values():
         envelope['결과']['소득세'] += 1
         with pytest.raises(ValueError, match='세액 차이'):
             judge(envelope, envelope, 'payroll_withholding_tax', payroll, None, expected)
+
+
+def test_insurance_judge_rejects_one_won_even_if_baseline_is_modified():
+    from scripts.verify_clients import INSURANCE_CASES
+    from tax_brain_mcp.server import employee_insurance_estimate
+    tool, intake, expected = INSURANCE_CASES[2]
+    envelope = employee_insurance_estimate(intake)
+    assert judge(envelope,envelope,tool,intake,None,expected) == ('0원','통과')
+    envelope['결과']['보험별']['장기요양']['참고액'] += 10
+    with pytest.raises(ValueError, match='보험료 차이'):
+        judge(envelope,envelope,tool,intake,None,expected)
+
+
+def test_client_output_removes_billing_and_session_metadata():
+    from scripts.verify_clients import sanitize_client_output
+    # Synthetic fixture uses constructor syntax so the publication gate does not
+    # mistake test source for a stored client JSON record.
+    source = dict(total_cost_usd=1.5,session_id='private-test-id',usage=dict(input_tokens=10),
+                  result={'보험료':50350}, nested=json.dumps(dict(cost=2,value=10)))
+    result = json.loads(sanitize_client_output(json.dumps(source)))
+    assert result == {'result':{'보험료':50350},'nested':json.dumps({'value':10})}

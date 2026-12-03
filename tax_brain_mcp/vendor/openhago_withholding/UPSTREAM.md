@@ -1,5 +1,17 @@
 # Openhago 간이세액표 원본
 
+## v0.3 보험 모듈 추가
+
+- 가져온 날짜: 2026-12-03. 원본 저장소 HEAD `fd2fe0b80113640c057bbc78e7a7525a96dcf21d`, 작업 트리 깨끗함.
+- `openhago/insurance.py` → `insurance.py`: SHA-256 `a237e062e6bb53baec1bd9b78c17bfb99a8a4ea5c3f01f090cea3ce08c34839b`.
+- 원본 `withholding.py`와 `LICENSE`는 아래 기존 파일과 바이트·해시가 같아 그대로 공유한다. 보험 모듈의 내부 import가 `.withholding.CalculationError`라 같은 패키지에 두었다.
+- 보험료 산식·상수·Fraction 결과는 바이트 보존한다. 외부 `insurance/` 어댑터가 2026 범위와 입력·근거·미확인 정책만 담당한다.
+- 원본 `pension.limit_effective` 상반기 값 `2026-01-01`은 그대로 보존하고, 별도 `한도적용기간`에 고시의 실제 시작 `2025-07`을 표시한다. 고용 `effective=2025-12-23`은 조회 시행령 판 날짜이며 요율 최초 적용일로 주장하지 않는다.
+- 준비 조사 당시 커밋 `a6ff15bb7d9ac8e6d56bb7ddbea49e1d5275d70b` 이후 HEAD지만 보험 모듈 해시는 조사 기록과 동일하다. 원본 저장소에는 쓰지 않았다.
+- MIT의 권한 범위는 원본 코드에 한한다. 공단 계산기 코드·화면·PDF는 가져오지 않았다. 공식 사례 관찰과 미확인 차이는 독립 작성한 테스트로 기록한다.
+
+## v0.2 간이세액표 이식
+
 - 원본 프로젝트: Openhago, MIT © 2026 OpenHago contributors.
 - 가져온 커밋: `93422c8333ec1c66cf0b4d28f21b4c13253e2006` (깨끗한 작업 트리).
 - 가져온 날짜: 2026-12-02.

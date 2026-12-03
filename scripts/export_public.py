@@ -25,6 +25,11 @@ from scripts.redact_evidence import HOME_PATTERN, UUID_PATTERN
 # Docs are opt-in: no raw client logs, historical audits or future files enter
 # an export just because they were added to the private repository.
 DOC_FILES = frozenset({
+    'docs/verify/v0.3-insurance.md',
+    'docs/verify/v0.3-clients.md',
+    'docs/verify/v0.3-independent.json',
+    'docs/verify/v0.3-install.json',
+    'docs/verify/v0.3-law-articles.json',
     'docs/verify/v0.2-independent.md',
     'docs/verify/v0.2-clients.md',
     'docs/law-mcp-usage.md',
@@ -43,7 +48,12 @@ PAYROLL_RESPONSES = frozenset(
     f'docs/verify/v0.2-clients/{client}-{example:02}-payroll_withholding_tax.json'
     for client in ('claude', 'codex') for example in range(1, 4)
 )
-RESPONSE_FILES = INHERITANCE_RESPONSES | PAYROLL_RESPONSES
+INSURANCE_RESPONSES = frozenset(
+    f'docs/verify/v0.3-clients/{client}-{i:02}-{tool}.json'
+    for client in ('claude', 'codex') for i,tool in enumerate(
+        ('employee_insurance_rules','employee_insurance_estimate','employee_insurance_estimate','employee_insurance_rules'),1)
+)
+RESPONSE_FILES = INHERITANCE_RESPONSES | PAYROLL_RESPONSES | INSURANCE_RESPONSES
 REPORT = 'docs/verify/PUBLISH-CHECK.md'
 PUBLIC_ORIGINS = ('https://github.com/joshusa121/tax-brain-mcp',
                   'https://github.com/joshusa121/tax-brain-mcp.git')

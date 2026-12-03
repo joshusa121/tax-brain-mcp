@@ -1,11 +1,12 @@
-"""상속 사례 검토·근로소득 간이세액표 stdio MCP. 도구는 다섯 개다."""
+"""상속 사례·근로소득 간이세액표·근로자 사회보험 stdio MCP."""
 
-from mcp.server.fastmcp import FastMCP
+from .error_boundary import EvidenceFastMCP
 
 from .inheritance.service import deadlines_result, intake_result, plans_result, review_result
 from .payroll.service import withholding_result
+from .insurance.service import estimate_result, rules_result
 
-mcp = FastMCP("tax-brain-mcp", instructions=(
+mcp = EvidenceFastMCP("tax-brain-mcp", instructions=(
     "상속 사례 사전 점검 서버입니다. inheritance_intake로 입력 스키마와 질문을 확인하고 한 번에 한 가지씩 묻습니다. "
     "모르는 항목은 unknown에 넣고, 모은 입력으로 inheritance_review를 호출합니다. "
     "모든 금액은 추정이며 세무 자문이 아니다. 답에 금액·판단을 쓸 때 근거의 인용문을 그대로 붙인다. "
@@ -49,6 +50,27 @@ def payroll_withholding_tax(payroll: dict) -> dict:
     자녀수: 8~20세 적격 자녀(기본 0), 징수비율: 80/100/120(기본 100), 지급연월: YYYY-MM}.
     상여·학자금·감면·연말정산은 범위 밖. 지원하지 않는 기간·급여는 추정하지 않습니다."""
     return withholding_result(payroll)
+
+
+@mcp.tool()
+def employee_insurance_rules(insurance: dict) -> dict:
+    """보험월·근로자유형·선택보험의 적용 범위, 요율·한도·절사·근거·입력스키마.
+    insurance: {보험월: YYYY-MM, 근로자유형: 일반근로자(기본),
+    선택보험: [국민연금, 건강보험, 장기요양, 고용보험, 산재보험](생략시 전체)}.
+    2026 정상 월만 계산 지원; 2027은 확정/공식발표/미확인 준비 상태만 안내합니다."""
+    return rules_result(insurance)
+
+
+@mcp.tool()
+def employee_insurance_estimate(insurance: dict) -> dict:
+    """2026 일반 근로자 정상 월 보험별 참고액. 합계·실수령액 확정 없음.
+    insurance: {보험월: YYYY-MM, 가입부과: {국민연금/건강보험/장기요양/고용보험/산재보험:
+    가입 또는 비가입 또는 부과제외 또는 미확인}, 연금기준소득월액: 원 정수, 연금적용월: YYYY-MM,
+    건강보수월액: 원 정수, 건강적용월: YYYY-MM, 고용지급보수: 원 정수,
+    고지액: {보험명: 근로자분 원 정수}(선택), 예외: [휴직 등](선택), 지급일: YYYY-MM-DD(선택)}.
+    누락된 자격·기준액은 미확인으로 남깁니다. 세금 과세급여와 기준액은 서로 다릅니다.
+    고용 끝수·11월 이후 요양 계산기 차이 미확인은 고지액으로 해제하지 않습니다."""
+    return estimate_result(insurance)
 
 
 def main():

@@ -1,0 +1,16 @@
+{
+  "버전": "0.3.0",
+  "환경": "새 임시 venv, wheel 설치, python -I (작업 트리 import 차단)",
+  "도구목록": [
+    "employee_insurance_estimate",
+    "employee_insurance_rules",
+    "inheritance_deadlines",
+    "inheritance_intake",
+    "inheritance_review",
+    "inheritance_split_plans",
+    "payroll_withholding_tax"
+  ],
+  "규칙호출": "통과",
+  "공식연금예제": 50350,
+  "판정": "통과"
+}

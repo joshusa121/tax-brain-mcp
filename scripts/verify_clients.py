@@ -26,11 +26,13 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from scripts.redact_evidence import Redactor
+from scripts.export_public import METADATA_KEYS
 
 REDACTOR = Redactor(namespace=os.environ.setdefault('EVIDENCE_RUN_NAMESPACE', os.urandom(16).hex()))
 
 from tax_brain_mcp.envelope import EvidenceEnvelope
 from tax_brain_mcp.payroll.evidence import PayrollEnvelope
+from tax_brain_mcp.insurance.evidence import InsuranceEnvelope
 from tax_brain_mcp import server
 
 TOOL_NAMES = ('inheritance_intake', 'inheritance_review', 'inheritance_deadlines', 'inheritance_split_plans')
@@ -41,9 +43,48 @@ PAYROLL_CASES = (
     ({'월급여액':3519000,'공제대상가족수':4,'자녀수':2,'징수비율':120,'지급연월':'2026-11'}, (4210,420)),
 )
 
+INSURANCE_SAMPLE = {'보험월':'2026-10', '가입부과':dict.fromkeys(
+    ('국민연금','건강보험','장기요양','고용보험','산재보험'),'가입'),
+    '연금기준소득월액':2004800,'연금적용월':'2026-07',
+    '건강보수월액':2004800,'건강적용월':'2026-01','고용지급보수':2004800}
+INSURANCE_CASES = (
+    ('employee_insurance_rules', {'보험월':'2026-07'}, None),
+    ('employee_insurance_estimate', INSURANCE_SAMPLE, (95190,72070,9470,18040,0)),
+    ('employee_insurance_estimate', {**INSURANCE_SAMPLE,'보험월':'2026-11',
+                                   '고지액':{'고용보험':18040,'장기요양':9470}}, (95190,72070,9460,18040,0)),
+    ('employee_insurance_rules', {'보험월':'2027-01'}, None),
+)
+
 
 def dump(path: Path, value):
     REDACTOR.dump(path, value)
+
+
+def sanitize_client_output(text):
+    """Drop client billing/session metadata before saving; preserve MCP payloads."""
+    def clean(value):
+        if isinstance(value, dict):
+            return {k:clean(v) for k,v in value.items() if k.lower() not in METADATA_KEYS}
+        if isinstance(value, list):
+            return [clean(v) for v in value]
+        if isinstance(value, str):
+            try:
+                nested = json.loads(value)
+            except (ValueError,TypeError):
+                return value
+            return json.dumps(clean(nested),ensure_ascii=False) if not isinstance(nested,str) else value
+        return value
+    try:
+        return json.dumps(clean(json.loads(text)),ensure_ascii=False,indent=2)+'\n'
+    except (ValueError,TypeError):
+        lines = []
+        for line in text.splitlines():
+            try:
+                line = json.dumps(clean(json.loads(line)),ensure_ascii=False)
+            except (ValueError,TypeError):
+                pass
+            lines.append(line)
+        return '\n'.join(lines)+'\n'
 
 
 def proxy(trace_path: Path):
@@ -80,7 +121,8 @@ def proxy(trace_path: Path):
                     with lock:
                         request = pending.pop(msg.get('id'), None)
                     if request:
-                        trace.write(json.dumps(REDACTOR.value({'request': request, 'response': msg}), ensure_ascii=False) + '\n')
+                        sanitized = sanitize_client_output(json.dumps({'request': request, 'response': msg}, ensure_ascii=False))
+                        trace.write(json.dumps(REDACTOR.value(json.loads(sanitized)), ensure_ascii=False) + '\n')
                         trace.flush()
                 except (ValueError, TypeError):
                     pass
@@ -167,6 +209,19 @@ def client_command(client, config, tool, prompt, final, claude_model='sonnet'):
 
 
 def judge(envelope, baseline, tool, intake, today, expected_payable):
+    if tool.startswith('employee_insurance_'):
+        InsuranceEnvelope.model_validate(envelope)
+        if envelope != baseline:
+            raise ValueError('보험 봉투·단계별 값·미확인·기준일 불일치')
+        if tool == 'employee_insurance_estimate':
+            actual = tuple(envelope['결과']['보험별'][name]['참고액'] for name in
+                           ('국민연금','건강보험','장기요양','고용보험','산재보험'))
+            if actual != expected_payable:
+                raise ValueError('보험료 차이: 공식 관찰·법정 문서 기대값과 불일치')
+            if not any('U7' in s for s in envelope['미확인']):
+                raise ValueError('고용 단수 미확인 누락')
+            return '0원', '통과'
+        return '해당 없음', '통과'
     if tool == 'payroll_withholding_tax':
         PayrollEnvelope.model_validate(envelope)
         if envelope['기준일'] != baseline['기준일'] or envelope['기준일']['사실기준일'] != intake['지급연월'] + '-01':
@@ -231,7 +286,10 @@ def run(args):
     output.mkdir(parents=True, exist_ok=True)
     rows = []
     clients = ('claude', 'codex') if args.client == 'both' else (args.client,)
-    if suite == 'payroll':
+    if suite == 'insurance':
+        cases = [(client, Path(f'{i:02}.insurance'), case[0]) for client in clients
+                 for i,case in enumerate(INSURANCE_CASES,1)]
+    elif suite == 'payroll':
         cases = [(client, Path(f'{i:02}.payroll'), 'payroll_withholding_tax')
                  for client in clients for i in range(1,4)]
     else:
@@ -242,7 +300,11 @@ def run(args):
     with tempfile.TemporaryDirectory(prefix='tax-brain-clients-') as tmp:
         temp = Path(tmp)
         for client, path, tool in cases:
-            if suite == 'payroll':
+            if suite == 'insurance':
+                _, intake, payable = INSURANCE_CASES[int(path.name[:2]) - 1]
+                today = date.today().isoformat()
+                arguments = {'insurance':intake}
+            elif suite == 'payroll':
                 intake, payable = PAYROLL_CASES[int(path.name[:2]) - 1]
                 today = date.today().isoformat()
                 arguments = {'payroll': intake}
@@ -298,8 +360,8 @@ def run(args):
                 command = client_command(client, config, tool, prompt, final, args.claude_model)
                 dump(output / f'{stem}.attempt-{attempt}.command.json', command)
                 code, stdout, stderr, timed_out = run_process(command, temp, args.timeout, prompt if client == 'codex' else None)
-                REDACTOR.write_text(output / f'{stem}.attempt-{attempt}.stdout.txt', stdout)
-                REDACTOR.write_text(output / f'{stem}.attempt-{attempt}.stderr.txt', stderr)
+                REDACTOR.write_text(output / f'{stem}.attempt-{attempt}.stdout.txt', sanitize_client_output(stdout))
+                REDACTOR.write_text(output / f'{stem}.attempt-{attempt}.stderr.txt', sanitize_client_output(stderr))
                 attempts.append({'attempt': attempt, 'exit_code': code, 'timeout': timed_out})
                 if timed_out:
                     raise ValueError(f'클라이언트 시간 초과 ({args.timeout}초)')
@@ -323,9 +385,10 @@ def run(args):
                          str(len(envelope['근거'])) if envelope else '—', dates, difference, verdict))
             print(' | '.join(rows[-1]), flush=True)
             report = ['# 클라이언트 검증', '', '실제 stdio tools/call 요청·응답을 저장해 판정했다. AI 최종 문장은 판정 근거가 아니다.',
-                      ('소득세·지방소득세는 Openhago 9.2 문서 기대값, 단계별 값은 동일 입력의 로컬 결과와 대조한다. 미산출은 통과가 아니다.'
+                      ('보험료는 공식 관찰·법정 비율 고정 기대값, 봉투 전체는 동일 입력의 로컬 결과와 대조한다. 2027은 준비 상태만 확인한다.' if suite == 'insurance' else
+                       '소득세·지방소득세는 Openhago 9.2 문서 기대값, 단계별 값은 동일 입력의 로컬 결과와 대조한다. 미산출은 통과가 아니다.'
                        if suite == 'payroll' else '검토 세액은 원본 예제 보고서와, 분할안 세액은 동일 입력의 로컬 결과와 대조한다. 미산출은 통과가 아니다.'), '',
-                      f'실행 대상 {len(cases)} / 전체 {6 if suite == "payroll" else 32}건 ({suite}). 전역 MCP 설정은 변경하지 않았다.', '',
+                      f'실행 대상 {len(cases)} / 전체 {8 if suite == "insurance" else 6 if suite == "payroll" else 32}건 ({suite}). 전역 MCP 설정은 변경하지 않았다.', '',
                       '| 클라이언트 | 예제 | 도구 | 실제 호출 확인 | 근거 수 | 기준일 칸 | 세액 대조 | 판정 |', '|---|---|---|---|---|---|---|---|']
             report.extend('| ' + ' | '.join(x.replace('|', '/') for x in row) + ' |' for row in rows)
             REDACTOR.write_text(ROOT / 'docs/verify' / f'{label}.md', '\n'.join(report) + '\n')
@@ -335,7 +398,7 @@ def run(args):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--client', choices=['both', 'claude', 'codex'], default='both')
-    parser.add_argument('--suite', choices=['inheritance', 'payroll'], default='inheritance',
+    parser.add_argument('--suite', choices=['inheritance', 'payroll', 'insurance'], default='inheritance',
                         help='payroll: Openhago 9.2 가상 사원 3명 × 클라이언트 2 = 6건')
     parser.add_argument('--label', help='이전 검증을 덮어쓰지 않을 출력 이름')
     parser.add_argument('--limit', type=int, help='일부 호출만 점검할 때 개수')

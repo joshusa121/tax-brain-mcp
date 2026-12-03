@@ -1,4 +1,4 @@
-"""MCP 입력 경계의 오류 형식. 잘못된 입력은 봉투로 바꾸지 않는다."""
+"""도메인 입력 검증 예외. MCP 호출 경계가 출처·기준일 오류 봉투로 변환한다."""
 
 from difflib import get_close_matches
 from typing import get_args
