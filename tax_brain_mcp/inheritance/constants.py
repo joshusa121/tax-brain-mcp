@@ -9,7 +9,9 @@ LAW_VERSION = date.fromisoformat(LAW_AS_OF).isoformat()
 LAW_CHECKED_DATE = re.search(r"수동 대조 (\d{4}-\d{2}-\d{2})", LAW_CHECKED).group(1)
 
 # 사용자가 제공한 법제처 원문 확인 기록. 조문 본문은 저장하지 않는다.
-CITATION_VERSIONS = {("민법", "제1078조", ""): ("2026-03-17", "2026-12-01")}
+CITATION_VERSIONS = {("민법", "제1078조", ""): ("2026-03-17", "2026-12-01"),
+                     # v0.3.1: korean-tax law_article(as_of=20261205) 직접 조회. 상속포기 기한 휴일 이월(D1)
+                     ("민법", "제161조", ""): ("2026-03-17", "2026-12-05")}
 
 # v0.2.1: 2026-12-03 korean-tax law_article(as_of=20251001) 직접 조회.
 PATCH_RECHECKED = {

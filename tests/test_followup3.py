@@ -119,7 +119,7 @@ def test_builtins_and_review_tax_unchanged(index):
     before = json.loads((Path(__file__).parents[1] / f'tests/fixtures/followup3/{index+1:02}-before.json').read_text(encoding='utf-8'))
     out = server.inheritance_split_plans(intake, today=today)
     # v0.2.1의 근거 연결·미확인 필드만 제외. 기존 개인 행·세액·2차 상속 금액은 그대로 비교한다.
-    added = {'근거', '세액_근거', '이차_계산', '미확인'}
+    added = {'근거', '세액_근거', '이차_계산', '미확인', '기한별_근거', '기한내신고_판정', '신고기한_확정', '조건별_납부세액', '이차_조건별_납부세액', '조건별_합계', '금액_기준'}
     assert [{k: v for k, v in row.items() if k not in added} for row in out['결과']['분할안']] == before['결과']['분할안']
     assert server.inheritance_review(intake, today=today)['결과']['세액']['납부할세액'] == expected
     if index == 3:

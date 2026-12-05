@@ -8,7 +8,8 @@ from __future__ import annotations
 from datetime import date
 
 from ..vendor.upstage_calc.calc import inheritance_tax
-from .rules import deadline_note, filing_deadline, filing_due_date, run_rules
+from .holidays import dated
+from .rules import deadline_note, filing_state, run_rules, uncertain_note
 from .scenarios import spouse_split_table
 from .schema import Intake
 from .constants import LAW_AS_OF, LAW_CHECKED
@@ -31,6 +32,10 @@ def payable_amount(n: int) -> int:
 
 def filing_status(rep: dict) -> str:
     """신고기한 상태 한 문장. 마크다운 보고서와 질문 답(ask.summarize)이 같은 문장을 쓴다."""
+    if rep.get("기한내신고_판정") == "미확인":
+        c = rep.get("조건별_납부세액") or {}
+        return ("신고기한 미확정(공휴일 데이터 없음) → 기한 내 신고인지 확인 필요. 기본 계산은 기한 후 신고(신고세액공제 없음)"
+                + (f", 기한 내 신고라면 납부할세액 {c['기한 내 신고라면']:,}원" if c else ""))
     if rep.get("신고접수일"):
         return f"접수일 {rep['신고접수일']} → " + ("기한 내 신고 완료(신고세액공제 3% 적용)" if rep["기한내신고_적용"] else "기한 후 신고 완료(신고세액공제 없음, 가산세 미반영)")
     if rep["기한내신고_적용"]:
@@ -38,20 +43,32 @@ def filing_status(rep: dict) -> str:
     return f"신고 여부 미확인·기한 경과(판정 기준일 {rep['판정기준일']} 기준 이미 지남) → 기한 후 신고로 계산(신고세액공제 없음, 가산세 미반영)"
 
 
+def _filing_unverified(fst, legal) -> str:
+    base = "신고기한 미확인: " + ("공휴일 규정 시행본 보유 범위 밖이라" if fst.roll.unavailable else "공휴일 표가 없어") + f" 법정 말일 {legal.isoformat()}의 실제 기한을 확정하지 못했다"
+    if fst.on_time is None:
+        return base + ". 기한 내 신고 여부에 따라 신고세액공제 3%가 달라지므로 기한 후 신고로 계산한 금액과 기한 내 신고라면의 금액('조건별_납부세액')을 함께 본다. 접수일과 기한을 확인해 알려 달라"
+    return base + ("(가장 이른 가능 날짜 " + fst.sure_until.isoformat() + " 이전이라 기한 내 판정은 유지)" if not fst.roll.unavailable else "(법정 말일 이전이라 기한 내 판정은 유지)")
+
+
 def build_report(intake: Intake, today: date | None = None) -> dict:
     today = today or date.today()
-    deadline_법정 = filing_deadline(intake.상속개시일, 외국주소=intake.신고_외국주소)
-    deadline = filing_due_date(intake.상속개시일, 외국주소=intake.신고_외국주소)
+    fst = filing_state(intake, today)
+    deadline_법정, deadline = fst.legal, fst.sure_until   # 기한이 확정이 아니면 deadline은 '그 날까지 신고하면 기한 내가 확실한 날짜'
     # 신고 접수일이 있으면 그 날짜로 기한 내/후를 판정한다. 없으면 '기한 내 신고 예정'이라 답했어도 기한이 지났으면
     # 기한 후 신고로 계산한다(법 제69조①은 제67조 기한 내 신고만). 신고 여부 미확인 상태는 R10이 확인 항목으로 낸다.
-    if intake.신고접수일 is not None:
-        on_time = intake.신고접수일 <= deadline
-    else:
-        on_time = intake.기한내신고_예정 and today <= deadline
+    # 공휴일 데이터가 없는 기한(표 없는 해·보유한 시행본 이전)은 기한 내·후를 확정하지 않는다(fst.on_time is None).
+    # 이때 기본 계산은 기한 후(신고세액공제 없음)로 하고, 기한 내였다면의 금액을 조건별로 함께 낸다.
+    on_time = fst.on_time is True
     kwargs = intake.to_calc_kwargs(기한내신고=on_time)
     calc = inheritance_tax(**kwargs)
     if "error" in calc:
         return {"오류": calc, "입력": intake.model_dump(mode="json")}
+    conditional = None
+    if fst.on_time is None:
+        alt = inheritance_tax(**intake.to_calc_kwargs(기한내신고=True))
+        if "error" not in alt:
+            conditional = {"기한 내 신고라면": alt["결과"]["납부할세액"], "기한 후 신고라면": calc["결과"]["납부할세액"],
+                           "차이(신고세액공제)": calc["결과"]["납부할세액"] - alt["결과"]["납부할세액"]}
     findings = run_rules(intake, calc, today=today)
     scenarios = spouse_split_table(intake, calc, 기한내신고=on_time) if intake.상속인.배우자 else []
 
@@ -84,7 +101,7 @@ def build_report(intake: Intake, today: date | None = None) -> dict:
         if b not in seen:
             seen.add(b)
             citations.append(list(b))
-    for b in (ROUNDING, ("상속세 및 증여세법", "제3조의2", "①")) + ((("국세기본법", "제5조", "①"),) if deadline != deadline_법정 else ()):  # 끝수 각주·기한 특례
+    for b in (ROUNDING, ("상속세 및 증여세법", "제3조의2", "①")) + ((dated(("국세기본법", "제5조", "①"), deadline_법정), dated(("공휴일에 관한 법률", "제2조", ""), deadline_법정)) if fst.roll.date and fst.roll.date != deadline_법정 else ()):  # 끝수 각주·기한 특례
         if b not in seen:
             seen.add(b)
             citations.append(list(b))
@@ -98,9 +115,12 @@ def build_report(intake: Intake, today: date | None = None) -> dict:
         "판정기준일": today.isoformat(),
         "법령확인일": LAW_CHECKED,
         "신고기한": deadline.isoformat(),
+        "신고기한_확정": fst.roll.confirmed,
         "신고기한_법정말일": deadline_법정.isoformat(),
         "신고접수일": intake.신고접수일.isoformat() if intake.신고접수일 else None,
         "기한내신고_적용": on_time,
+        "기한내신고_판정": "확정" if fst.on_time is not None else "미확인",
+        "조건별_납부세액": conditional,
         "법령기준일": LAW_AS_OF,
         "입력": intake.model_dump(mode="json"),
         "계산입력": kwargs,
@@ -112,7 +132,7 @@ def build_report(intake: Intake, today: date | None = None) -> dict:
         "점검": [f.to_dict() for f in findings],
         "분할시나리오": scenarios,
         "확인필요_입력": list(intake.unknown),
-        "미확인": review_caveats(intake),
+        "미확인": review_caveats(intake) + ([] if fst.roll.confirmed else [_filing_unverified(fst, deadline_법정)]),
         "미반영": NOT_INCLUDED,
         "적용범위": SCOPE,
         "근거": citations,
@@ -191,6 +211,8 @@ def render_markdown(rep: dict) -> str:
     L.append(f"- 법령 확인일: {rep['법령확인일']}")
     status = filing_status(rep)
     shift = deadline_note(date.fromisoformat(rep.get("신고기한_법정말일", rep["신고기한"])), date.fromisoformat(rep["신고기한"]))
+    if not rep.get("신고기한_확정", True):
+        shift = ", 확정하지 못한 기한: 기한 안이 확실한 날짜"
     L.append(f"- 신고기한: {rep['신고기한']}{('(' + shift[2:] + ')') if shift else ''} → {status}")
     L.append(f"- 적용 범위: {rep.get('적용범위', SCOPE)}\n")
     for note in rep.get('미확인', []):

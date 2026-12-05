@@ -47,7 +47,7 @@ def test_filing_and_split_deadline_shift_for_case_04():
     assert rep["신고기한"] == "2026-02-02" and rep["신고기한_법정말일"] == "2026-01-31"
     r10, r03 = _r(rep, "R10"), _r(rep, "R03")
     assert "2026-02-02" in r10["내용"] and "90일 남음" in r10["내용"] and "토요일" in r10["내용"]
-    assert "2026-11-02" in r03["내용"] and ["국세기본법", "제5조", "①"] in rep["근거"]
+    assert "2026-11-02" in r03["내용"] and any(b[:3] == ["국세기본법", "제5조", "①"] for b in rep["근거"])
     assert "신고기한: 2026-02-02(법정 말일 2026-01-31이 토요일" in render_markdown(rep)
     # 2월 2일 접수는 기한 내 신고
     rep2 = build_report(ex04(신고접수일="2026-02-02"), today=date(2026, 2, 3))

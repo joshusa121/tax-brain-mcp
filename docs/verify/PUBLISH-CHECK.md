@@ -1,8 +1,8 @@
 # 공개본 점검
 
-날짜: 2026-12-03
-원본: 비공개 개발 저장소 기록(커밋 de0b97e809590302aec29f8d39ebc2167cb36424)
-전체 파일 수: 173
+날짜: 2026-12-05
+원본: 비공개 개발 저장소 기록(커밋 166ce7444f68a89ca96e65d6d685e3c9ae3ab2e5)
+전체 파일 수: 187
 
 추적 파일을 갱신하고 이 점검 파일을 새로 썼다. 기존 공개 Git 이력과 원격 설정을 보존했다.
 
@@ -92,7 +92,7 @@
 - `docs/verify/v0.3-insurance.md`
 - `docs/verify/v0.3-law-articles.json`
 
-docs 허용 목록 밖의 추적 파일 1029개는 비공개 개발 저장소에 보관한다.
+docs 허용 목록 밖의 추적 파일 1033개는 비공개 개발 저장소에 보관한다.
 원시 클라이언트 기록과 내부 감사·개발 기록은 포함하지 않는다. 최종 응답 46개는 서버 봉투만 담는다.
 
 이 검사는 알려진 패턴과 현재 로컬 LAW_OC·이전 작성자 이메일의 일치 검사다.
@@ -101,57 +101,62 @@ docs 허용 목록 밖의 추적 파일 1029개는 비공개 개발 저장소에
 
 ## 이전 공개 커밋 대비 변경
 
-이전 공개 커밋: `e391cd876ea8fbad6ac18ce2d7a9ab8866017953`
+이전 공개 커밋: `7386d842e4c2e6b04464f7ac266a18dc2312fd51`
 
-### added: 28
+### added: 14
 
-- `docs/verify/v0.3-clients.md`
-- `docs/verify/v0.3-clients/claude-01-employee_insurance_rules.json`
-- `docs/verify/v0.3-clients/claude-02-employee_insurance_estimate.json`
-- `docs/verify/v0.3-clients/claude-03-employee_insurance_estimate.json`
-- `docs/verify/v0.3-clients/claude-04-employee_insurance_rules.json`
-- `docs/verify/v0.3-clients/codex-01-employee_insurance_rules.json`
-- `docs/verify/v0.3-clients/codex-02-employee_insurance_estimate.json`
-- `docs/verify/v0.3-clients/codex-03-employee_insurance_estimate.json`
-- `docs/verify/v0.3-clients/codex-04-employee_insurance_rules.json`
-- `docs/verify/v0.3-independent.json`
-- `docs/verify/v0.3-install.json`
+- `tax_brain_mcp/inheritance/holiday_data.py`
+- `tests/contract_shape.py`
+- `tests/fixtures/contract_v030/cases.json`
+- `tests/fixtures/contract_v030/public_envelope_v030.py`
+- `tests/fixtures/contract_v030/shapes_v030.json`
+- `tests/test_basis_pins.py`
+- `tests/test_boundary_inheritance.py`
+- `tests/test_boundary_insurance.py`
+- `tests/test_boundary_payroll.py`
+- `tests/test_calendar_audit_findings.py`
+- `tests/test_contract_v030.py`
+- `tests/test_holiday_calendar.py`
+- `tests/test_review_pr9_findings.py`
+- `tests/test_v031_defects.py`
+
+### modified: 36
+
+- `CHANGELOG.md`
+- `README.md`
+- `docs/verify/PUBLISH-CHECK.md`
 - `docs/verify/v0.3-insurance.md`
-- `docs/verify/v0.3-law-articles.json`
+- `pyproject.toml`
 - `scripts/build_insurance_sources.py`
 - `scripts/verify_export_preview.py`
 - `scripts/verify_insurance_independent.py`
 - `scripts/verify_insurance_install.py`
 - `scripts/verify_insurance_law.py`
+- `scripts/verify_withholding_independent.py`
+- `tax_brain_mcp/envelope.py`
 - `tax_brain_mcp/error_boundary.py`
+- `tax_brain_mcp/inheritance/constants.py`
+- `tax_brain_mcp/inheritance/holidays.py`
+- `tax_brain_mcp/inheritance/input_validation.py`
+- `tax_brain_mcp/inheritance/legal_wording.py`
+- `tax_brain_mcp/inheritance/plans.py`
+- `tax_brain_mcp/inheritance/report.py`
+- `tax_brain_mcp/inheritance/rules.py`
+- `tax_brain_mcp/inheritance/schedule.py`
+- `tax_brain_mcp/inheritance/schema.py`
 - `tax_brain_mcp/insurance/__init__.py`
 - `tax_brain_mcp/insurance/evidence.py`
 - `tax_brain_mcp/insurance/rules.py`
 - `tax_brain_mcp/insurance/schema.py`
 - `tax_brain_mcp/insurance/service.py`
-- `tax_brain_mcp/insurance/sources.json`
-- `tax_brain_mcp/vendor/openhago_withholding/insurance.py`
-- `tests/test_error_evidence.py`
-- `tests/test_insurance.py`
-
-### modified: 17
-
-- `CHANGELOG.md`
-- `README.md`
-- `docs/examples/v0.2.1-before-after.md`
-- `docs/verify/PUBLISH-CHECK.md`
-- `pyproject.toml`
-- `scripts/export_public.py`
-- `scripts/verify_clients.py`
-- `tax_brain_mcp/LICENSE`
-- `tax_brain_mcp/inheritance/input_validation.py`
-- `tax_brain_mcp/inheritance/verification.py`
-- `tax_brain_mcp/server.py`
+- `tax_brain_mcp/payroll/evidence.py`
 - `tax_brain_mcp/vendor/openhago_withholding/UPSTREAM.md`
-- `tests/test_mcp_smoke.py`
-- `tests/test_public_export.py`
-- `tests/test_v021_regressions.py`
-- `tests/test_verify_clients.py`
+- `tests/test_dispute.py`
+- `tests/test_error_evidence.py`
+- `tests/test_followup3.py`
+- `tests/test_insurance.py`
+- `tests/test_review4.py`
+- `tests/test_split_plan_reconstruction.py`
 - `uv.lock`
 
 ### deleted: 0

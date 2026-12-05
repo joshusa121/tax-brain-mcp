@@ -29,12 +29,12 @@ async def smoke(python):
                 assert not estimate.isError
                 envelope = estimate.structuredContent or json.loads(estimate.content[0].text)
                 assert envelope['결과']['보험별']['국민연금']['참고액'] == 50350
-                return {'버전':'0.3.0','환경':'새 임시 venv, wheel 설치, python -I (작업 트리 import 차단)',
+                return {'버전':'0.3.1','환경':'새 임시 venv, wheel 설치, python -I (작업 트리 import 차단)',
                         '도구목록':names,'규칙호출':'통과','공식연금예제':50350,'판정':'통과'}
 
 
 def run():
-    wheel = ROOT/'dist/tax_brain_mcp-0.3.0-py3-none-any.whl'
+    wheel = ROOT/'dist/tax_brain_mcp-0.3.1-py3-none-any.whl'
     with tempfile.TemporaryDirectory(prefix='insurance-install-') as temp:
         venv = Path(temp)/'venv'
         python = venv/('Scripts/python.exe' if os.name == 'nt' else 'bin/python')

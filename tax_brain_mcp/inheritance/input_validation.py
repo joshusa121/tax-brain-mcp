@@ -39,6 +39,8 @@ def validate(model, data, prefix=()):
                 message = '필수값을 입력하세요'
             elif e['type'] == 'greater_than_equal':
                 message = f"{e['ctx']['ge']} 이상을 입력하세요"
+            elif e['type'] == 'less_than_equal':
+                message = f"{e['ctx']['le']} 이하를 입력하세요"
             elif e['type'].startswith('date'):
                 message = '날짜를 YYYY-MM-DD 형식으로 입력하세요'
             elif e['type'].startswith(('int', 'float')):

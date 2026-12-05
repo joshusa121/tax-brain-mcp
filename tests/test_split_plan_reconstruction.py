@@ -22,7 +22,8 @@ def test_examples01_to03_entire_response_unchanged(index):
     def without_guidance(value):
         if isinstance(value, dict):
             return {k: without_guidance(v) for k, v in value.items()
-                    if k not in {'안내', '근거', '미반영', '미확인', '세액_근거', '이차_계산'}}
+                    if k not in {'안내', '근거', '미반영', '미확인', '세액_근거', '이차_계산', '기한별_근거', '기한내신고_판정', '신고기한_확정',
+                                 '조건별_납부세액', '이차_조건별_납부세액', '조건별_합계', '금액_기준'}}
         if isinstance(value, list):
             # 가정에 추가된 동일 미반영 안내 한 줄만 제외하고 기존 가정은 계속 묶는다.
             return [without_guidance(v) for v in value if v != COMPENSATION_NOT_INCLUDED]

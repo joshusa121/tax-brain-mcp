@@ -34,7 +34,7 @@ def envelop(result, metadata, fact, unknown):
     provisions = [
         ("소득세법", "제86조", None, "https://www.law.go.kr/lsLinkCommonInfo.do?lsJoLnkSeq=1021862055"),
         ("지방세법", "제103조의13", "2026-01-01", "https://www.law.go.kr/lsLawLinkInfo.do?chrClsCd=010202&lsJoLnkSeq=1000226371"),
-        ("국고금관리법", "제47조", None, "https://www.law.go.kr/LSW/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1030471335"),
+        ("국고금 관리법", "제47조", None, "https://www.law.go.kr/LSW/lsLinkCommonInfo.do?chrClsCd=010202&lsJoLnkSeq=1030471335"),
         ("지방세기본법", "제59조", None, "https://www.law.go.kr/LSW/lsLawLinkInfo.do?chrClsCd=010202&lsJoLnkSeq=1000577035"),
     ]
     bases = [primary, *(basis(law, article, version, "2026-12-01", method, url)

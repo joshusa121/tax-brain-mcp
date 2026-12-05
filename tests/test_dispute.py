@@ -69,6 +69,6 @@ def test_timeline_dates_and_basis():
     # 휴일 이동: 2025-02-28 사망 → 법정 말일 2025-08-31(일) → 9/1, 취득세도 같은 날로 옮기고 지방세기본법 제24조①을 단다
     t2 = timeline(Intake(상속개시일=date(2025, 2, 28), 상속인={"배우자": True, "자녀수": 1}), today=date(2025, 3, 1))
     b2 = {x["id"]: x for x in t2["항목"]}
-    assert b2["filing"]["날짜"] == "2025-09-01" and ["국세기본법", "제5조", "①"] in b2["filing"]["근거"]
-    assert b2["acq_tax"]["날짜"] == "2025-09-01" and ["지방세기본법", "제24조", "①"] in b2["acq_tax"]["근거"]
+    assert b2["filing"]["날짜"] == "2025-09-01" and any(b[:3] == ["국세기본법", "제5조", "①"] for b in b2["filing"]["근거"])
+    assert b2["acq_tax"]["날짜"] == "2025-09-01" and any(b[:3] == ["지방세기본법", "제24조", "①"] for b in b2["acq_tax"]["근거"])
     assert [x["id"] for x in t2["항목"]][:2] == ["death_report", "renounce"] and t2["항목"][-1]["id"] == "agreement"

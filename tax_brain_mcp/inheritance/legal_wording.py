@@ -39,3 +39,4 @@ def rechecked_version(citation, fact):
     if citation == ('민법', '제1008조', ''):
         return '2026-03-17'
     return None
+

@@ -20,7 +20,7 @@ from datetime import date
 from fractions import Fraction
 from typing import Annotated
 
-from pydantic import Field
+from pydantic import Field, StrictInt
 
 from .input_validation import InputModel, validate
 from .legal_wording import COMPENSATION_NOT_INCLUDED, RETROACTIVE_APPLIES, reserved_share_claim
@@ -43,8 +43,8 @@ ASSUMPTIONS = [
 
 class UserPlan(InputModel):
     이름: str | None = None
-    배우자_실제상속액: int | None = None
-    상속인_몫: list[Annotated[int, Field(ge=0)]] | None = None
+    배우자_실제상속액: StrictInt | None = None
+    상속인_몫: list[Annotated[StrictInt, Field(ge=0)]] | None = None
 
 
 def validate_user_plans(intake, plans):
@@ -145,7 +145,8 @@ def _second_inheritance(intake: Intake, spouse_amount: int, today: date | None) 
     d2 = Intake(상속개시일=intake.상속개시일, 거주자=True, 상속인={"배우자": False, "자녀수": intake.상속인.자녀수},
                 기타재산=spouse_amount, 기한내신고_예정=True)
     rep = build_report(d2, today=today)
-    return {'납부할세액': rep['세액']['납부할세액'], '근거': rep['근거'], '세액_근거': rep['세액_근거'], '미확인': rep['미확인']}
+    return {'납부할세액': rep['세액']['납부할세액'], '근거': rep['근거'], '세액_근거': rep['세액_근거'], '미확인': rep['미확인'],
+            '기한내신고_판정': rep['기한내신고_판정'], '신고기한_확정': rep['신고기한_확정'], '조건별_납부세액': rep['조건별_납부세액']}
 
 
 def _with_legacy_assumption(result: dict, intake: Intake) -> dict:
@@ -160,6 +161,17 @@ def _with_legacy_assumption(result: dict, intake: Intake) -> dict:
         result["미확인"] = [*result.get("미확인", []), SPECIFIC_LEGACY_ASSUMPTION]
         result["근거"] = [*result["근거"], SPECIFIC_LEGACY_BASIS]
     return result
+
+
+def _amount_basis(cond, cond2) -> str | None:
+    """신고기한이 미확정인 단계만 기한 후 신고(신고세액공제 없음)를 기본 가정으로 했다고 적는다. 확정된 단계는 그 판정대로 계산했다."""
+    if not (cond or cond2):
+        return None
+    pending = "·".join(name for name, c in (("이번 상속(납부할세액)", cond), ("2차 상속(이차_납부할세액)", cond2)) if c)
+    confirmed = "·".join(name for name, c in (("이번 상속(납부할세액)", cond), ("2차 상속(이차_납부할세액)", cond2)) if not c)
+    return (f"신고기한 미확정 단계: {pending}은 기한 후 신고(신고세액공제 없음)를 기본 가정으로 계산했다. "
+            + (f"{confirmed}은 확정된 판정대로 계산했다. " if confirmed else "")
+            + "합계는 이 가정들의 합이며 기한 내 신고라면의 금액은 조건별_납부세액·이차_조건별_납부세액·조건별_합계에 있다")
 
 
 def split_plans(intake: Intake, plans: list[dict] | None = None, today: date | None = None, extra: list[dict] | None = None) -> dict:
@@ -235,9 +247,19 @@ def split_plans(intake: Intake, plans: list[dict] | None = None, today: date | N
                               "법정상속분": None, "법정상속분_금액": None, "법정대비": None,
                               "유류분": None, "유류분_미달": None,
                               "납부할세액": per_rows.get(label, {}).get("납부할세액")})
+        # 신고기한을 확정하지 못하면 납부할세액·합계는 기한 후 신고 가정이다. 기한 내 신고였다면의 금액을 조건별로 함께 보존한다.
+        cond, cond2 = rep.get('조건별_납부세액'), (second_rep or {}).get('조건별_납부세액')
+        cond_total = None
+        if cond or cond2:
+            second_by = lambda k: (cond2[k] if cond2 else (second or 0))  # noqa: E731
+            first_by = lambda k: (cond[k] if cond else s["납부할세액"])  # noqa: E731
+            cond_total = {k: first_by(k) + second_by(k) for k in ("기한 내 신고라면", "기한 후 신고라면")}
         rows.append({"이름": p.get("이름") or "직접 만든 안", "추가": bool(p.get("추가")), "배우자_실제상속액": sp_amt, "상속인": heirs_out,
                      "근거": rep['근거'], "세액_근거": rep['세액_근거'], "이차_계산": second_rep,
                      "미확인": rep.get('미확인', []),
+                     "기한내신고_판정": rep['기한내신고_판정'], "신고기한_확정": rep['신고기한_확정'], "조건별_납부세액": cond,
+                     "이차_조건별_납부세액": cond2, "조건별_합계": cond_total,
+                     "금액_기준": _amount_basis(cond, cond2),
                      "납부할세액": s["납부할세액"], "상속공제_합계": s["상속공제_합계"], "배우자상속공제": rep["계산내역"].get("배우자상속공제", 0),
                      "이차_납부할세액": second, "합계": s["납부할세액"] + (second or 0), "안분_보류": per.get("안분_보류") if per else None,
                      "배지": [], "유류분_미달자": [x["표시"] for x in heirs_out if x["유류분_미달"]]})
@@ -284,7 +306,13 @@ def split_plans(intake: Intake, plans: list[dict] | None = None, today: date | N
         elif len(ties) > 1 and worst_tie["합계"] != best2["합계"]:
             checks.append({"수준": "정보", "제목": f"이번 세금은 같지만 두 번 합치면 '{best2['이름']}'이 '{worst_tie['이름']}'보다 {worst_tie['합계'] - best2['합계']:,}원 적다",
                            "내용": f"배우자공제 한도에 닿으면 배우자가 더 받아도 이번 세금은 줄지 않는다. {fmt(best2)}, {fmt(worst_tie)}.{tail}", "조치": "이번 세금이 같다면 두 번 합친 금액과 가족의 뜻으로 고른다", "근거": [[LAW, "제30조", "①"], [LAW, "제30조", "②"], [LAW, "제19조", "①"]]})
+    if any(r["금액_기준"] for r in rows):
+        checks.insert(0, {"수준": "확인", "제목": "신고기한 미확정: 납부세액은 기한 후 신고 가정, 기한 내 신고라면은 조건별 금액",
+                          "내용": "공휴일 데이터가 없는 기한이라 기한 내·후를 확정하지 못했다. 안별 납부할세액·합계·최소 배지는 기한 후 신고(신고세액공제 없음)로 계산했고, "
+                                  "기한 내 신고라면의 안별·2차 금액은 각 안의 '조건별_납부세액'·'이차_조건별_납부세액'·'조건별_합계'에 있다. 접수일과 신고기한을 확인해 알려 달라.",
+                          "조치": "접수일(또는 신고 여부)과 그 해 공휴일 기준 신고기한 확인", "근거": [[LAW, "제69조", "①"], [LAW, "제67조", "①"]]})
     return _with_legacy_assumption({"분할안": rows, "확인": checks, "가정": ASSUMPTIONS,
+            "기한내신고_판정": base_rep["기한내신고_판정"], "신고기한_확정": base_rep["신고기한_확정"], "조건별_납부세액": base_rep["조건별_납부세액"],
             "근거": [list(b) for b in dict.fromkeys(tuple(b) for b in [*BASIS, *calculation_basis])],
             "미확인": list(dict.fromkeys(unverified)),
             "상속인": [h["표시"] for h in rows[0]["상속인"]], "분할가능_순재산": net,

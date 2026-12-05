@@ -194,7 +194,7 @@ def evidence(records):
     committed = source_blob(doc_path)
     versions = list(csv.DictReader(io.StringIO(source_blob('data/withholding/versions.csv').decode('utf-8'))))
     mapping = [('소득세법', '제86조', 'S05', None), ('지방세법', '제103조의13', 'S06', '2026-01-01'),
-               ('국고금관리법', '제47조', 'S07', None), ('지방세기본법', '제59조', 'S08', None)]
+               ('국고금 관리법', '제47조', 'S07', None), ('지방세기본법', '제59조', 'S08', None)]
     checked = []
     for record in records[:2]:
         env = record['response'].get('structuredContent') or json.loads(record['response']['content'][0]['text'])

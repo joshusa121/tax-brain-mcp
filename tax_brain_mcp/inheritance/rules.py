@@ -12,9 +12,9 @@ from .legal_wording import SHAREHOLDER_APPLIES, shareholder_scope, substitution_
 import calendar
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import Literal
+from typing import Literal, NamedTuple
 
-from .holidays import has_table, next_business_day
+from .holidays import FIRST_EFFECTIVE, Roll, dated, next_business_day, roll_tax
 from .schema import Intake
 from .verification import FILING_CREDIT_GUIDANCE, PRESUMED_RULINGS
 
@@ -76,6 +76,39 @@ def spouse_split_deadline(신고기한: date) -> date:
     """법 제19조②: 신고기한(법정 말일)의 다음날부터 9개월이 되는 날. 그 날이 토·일·공휴일이면 다음날(국세기본법 제5조①)."""
     start = 신고기한 + timedelta(days=1)
     return next_business_day(add_months(start, 9) - timedelta(days=1))
+
+
+class FilingState(NamedTuple):
+    """신고기한 판정. roll.confirmed가 False면 기한은 확정값이 아니다: sure_until은 그 날까지 신고하면 기한 내가 확실한 날짜다
+    (표 없는 해는 가장 이른 가능 날짜, 보유한 시행본 이전이면 법정 말일). on_time이 None이면 기한 내·후를 판정할 수 없다."""
+    legal: date
+    roll: Roll
+    sure_until: date
+    on_time: bool | None
+
+
+def filing_state(intake: Intake, today: date) -> FilingState:
+    legal = filing_deadline(intake.상속개시일, 외국주소=intake.신고_외국주소)
+    roll = roll_tax(legal)
+    sure = roll.date or legal
+    if intake.신고접수일 is not None:
+        on = True if intake.신고접수일 <= sure else (False if roll.confirmed else None)
+    elif not intake.기한내신고_예정:
+        on = False
+    elif today <= sure:
+        on = True
+    else:
+        on = False if roll.confirmed else None
+    return FilingState(legal, roll, sure, on)
+
+
+def uncertain_note(roll: Roll, 법정: date) -> str:
+    """공휴일을 확정하지 못한 기한 설명(괄호 안 문구)."""
+    if roll.unavailable:
+        return f", 법정 말일 {법정.isoformat()}은 보유한 공휴일 규정 시행본({FIRST_EFFECTIVE.isoformat()}~) 이전이라 공휴일 여부를 판단하지 못했다(기한 확정 불가)"
+    if not roll.confirmed:
+        return f", {'·'.join(f'{y}년' for y in roll.unconfirmed_years)} 공휴일 표가 없어 가장 이른 가능 날짜로 표시했고 실제 기한은 더 늦을 수 있다"
+    return ""
 
 
 def deadline_note(법정: date, 실제: date) -> str:
@@ -212,10 +245,11 @@ def run_rules(intake: Intake, calc: dict, today: date | None = None) -> list[Fin
     # R03·R04 배우자
     if h.배우자:
         fd = filing_deadline(intake.상속개시일, 외국주소=intake.신고_외국주소)
-        sd = spouse_split_deadline(fd)
         sd_법정 = add_months(fd + timedelta(days=1), 9) - timedelta(days=1)
-        sd_note = deadline_note(sd_법정, sd)
-        sd_basis = [(NTBA, "제5조", "①")] if sd_note else []
+        sd_roll = roll_tax(sd_법정)
+        sd = sd_roll.date or sd_법정
+        sd_note = (deadline_note(sd_법정, sd) if sd_roll.date else "") + uncertain_note(sd_roll, sd_법정)
+        sd_basis = [dated((NTBA, "제5조", "①"), sd_법정), dated(("공휴일에 관한 법률", "제2조", ""), sd_법정)] if sd_roll.date and sd_roll.date != sd_법정 else []
         if intake.배우자_실제상속액 is None:
             # 최소 5억원 공제만으로 과세표준이 0이면 몫을 더 받아도 세액이 줄 게 없으므로 '정보'(2026-11-05 세무사 감수 피드백: 당연한 것을 주의로 띄우지 않는다)
             no_tax = r.get("과세표준", 0) == 0
@@ -386,10 +420,11 @@ def run_rules(intake: Intake, calc: dict, today: date | None = None) -> list[Fin
                          [(LAW, "제3조의2", "①"), (LAW, "제3조의2", "③"), (DECREE, "제3조", "①"), (DECREE, "제3조", "③")]))
 
     # R10 신고기한·신고세액공제 — 기한은 국세기본법 제5조①(토·일·공휴일이면 다음날)을 적용한 날짜(4차 감수 1)
-    fd_법정 = filing_deadline(intake.상속개시일, 외국주소=intake.신고_외국주소)
-    fd = filing_due_date(intake.상속개시일, 외국주소=intake.신고_외국주소)
-    fd_note = deadline_note(fd_법정, fd)
-    fd_basis = [(NTBA, "제5조", "①")] if fd_note else []
+    fst = filing_state(intake, today)
+    fd_법정, fd = fst.legal, fst.sure_until   # 확정이 아니면 fd는 '그 날까지 신고하면 기한 내가 확실한 날짜'
+    fd_note = (deadline_note(fd_법정, fd) if fst.roll.date else "") + uncertain_note(fst.roll, fd_법정)
+    fd_basis = ([dated((NTBA, "제5조", "①"), fd_법정), dated(("공휴일에 관한 법률", "제2조", ""), fd_법정)]
+                if fst.roll.date and fst.roll.date != fd_법정 else [])
     left = (fd - today).days
     months = "9" if intake.신고_외국주소 else "6"
     lump = "다만 배우자 단독상속이므로 일괄공제는 적용하지 않았다(제21조②)." if intake.배우자_단독상속() else "기한 후라도 신고하면 일괄공제는 선택할 수 있다(제21조①)."
@@ -397,12 +432,21 @@ def run_rules(intake: Intake, calc: dict, today: date | None = None) -> list[Fin
         f.append(Finding("R10", "기한 내 신고 완료", "정보",
                          f"신고 접수일 {intake.신고접수일.isoformat()}이 신고기한 {fd.isoformat()}(상속개시일이 속한 달의 말일부터 {months}개월{fd_note}) 안이다. {FILING_CREDIT_GUIDANCE} (제69조①1호·2호, 현재 {_won(r.get('신고세액공제', 0))}).",
                          [(LAW, "제67조", "①"), (LAW, "제69조", "①")] + fd_basis))
-    elif intake.신고접수일 is not None:
+    elif intake.신고접수일 is not None and fst.on_time is not None:
         late = (intake.신고접수일 - fd).days
         f.append(Finding("R10", "기한 후 신고 완료", "주의",
                          f"신고 접수일 {intake.신고접수일.isoformat()}이 신고기한 {fd.isoformat()}{('(' + fd_note[2:] + ')') if fd_note else ''}보다 {late}일 늦은 기한 후 신고다(국세기본법 제45조의3①). 신고세액공제 3%는 없다(제69조①은 기한 내 신고만). {lump} 무신고가산세(국세기본법 제47조의2①)와 납부지연가산세(제47조의4①)는 별도이며 이 세액에 들어 있지 않다. 기한 후 1개월 이내 신고면 무신고가산세 50% 감면 등 감면 구간을 확인한다(제48조②).",
                          [(LAW, "제67조", "①"), (LAW, "제69조", "①"), (NTBA, "제45조의3", "①"), (NTBA, "제47조의2", "①"), (NTBA, "제47조의4", "①"), (NTBA, "제48조", "②")] + fd_basis,
                          "접수증으로 접수일 확인, 가산세는 세무사 계산"))
+    elif fst.on_time is None:
+        # 공휴일 데이터가 없는 기한은 기한 내·후를 확정하지 않는다. 신고세액공제 3%를 넣고 빼는 판정이 이 기한에 달려 있다.
+        basis_day = f"신고 접수일 {intake.신고접수일.isoformat()}" if intake.신고접수일 is not None else f"판정 기준일 {today.isoformat()}"
+        f.append(Finding("R10", "신고기한 확정 불가: 기한 내 신고 여부 확인", "확인",
+                         f"신고기한을 확정할 수 없다({fd_note.lstrip(', ')}). {basis_day}은 기한 안이 확실한 날짜({fd.isoformat()})보다 늦어 기한 내인지 기한 후인지 알 수 없다. "
+                         "이 보고서는 기한 후 신고로 보고 신고세액공제 3%를 넣지 않은 금액을 기본으로 내고, 기한 내 신고였다면 납부할 세액을 '조건별_납부세액'에 함께 낸다. "
+                         "기한 후 신고라면 무신고가산세·납부지연가산세가 따로 붙는다(국세기본법 제47조의2①, 제47조의4①).",
+                         [(LAW, "제67조", "①"), (LAW, "제69조", "①"), (NTBA, "제47조의2", "①"), (NTBA, "제47조의4", "①")] + fd_basis,
+                         "접수일(또는 신고 여부)과 그 해 공휴일 기준 신고기한을 확인해 기한 내 신고였는지 알려 주세요"))
     elif left < 0:
         alt = ""
         if intake.주소_미확인 and not intake.신고_외국주소:
@@ -418,10 +462,11 @@ def run_rules(intake: Intake, calc: dict, today: date | None = None) -> list[Fin
         f.append(Finding("R10", "신고기한과 신고세액공제", "주의" if left < 60 else "정보",
                          f"신고기한 {fd.isoformat()}(상속개시일이 속한 달의 말일부터 {months}개월{fd_note}). 오늘 기준 {left}일 남음. {FILING_CREDIT_GUIDANCE} (제69조①1호·2호). 이 사례의 차감액은 {_won(r.get('증여세액공제', 0))}, 신고세액공제는 {_won(r.get('신고세액공제', 0))}.",
                          [(LAW, "제67조", "①"), (LAW, "제67조", "④"), (LAW, "제69조", "①")] + fd_basis))
-    if not has_table(fd.year):
-        f.append(Finding("R10-1", "공휴일 표 없음: 기한 재확인", "확인",
-                         f"{fd.year}년 공휴일 표가 없어 신고기한·분할기한은 토·일과 고정 공휴일만 보고 정했다. 설·추석·대체공휴일·임시공휴일이 말일에 걸리면 기한이 하루 이상 밀린다(국세기본법 제5조①).",
-                         [(NTBA, "제5조", "①")], "그 해 공휴일(인사혁신처 고시)로 말일 확인"))
+    if not fst.roll.confirmed:
+        title = "공휴일 판단 불가: 기한 재확인" if fst.roll.unavailable else "공휴일 표 없음: 기한 재확인"
+        f.append(Finding("R10-1", title, "확인",
+                         f"신고기한 판정에 쓴 공휴일 데이터가 없다({fd_note.lstrip(', ')}). 신고기한·분할기한은 확정값이 아니며 설·추석·대체공휴일·임시공휴일이 말일에 걸리면 기한이 더 늦어진다(국세기본법 제5조①).",
+                         [dated((NTBA, "제5조", "①"), fd_법정)], "그 해 공휴일(인사혁신처 월력요항)로 말일 확인"))
 
     # R11 재산 평가 — 되묻기로 최근 시가를 답한 건은 그 값으로 평가했다고 알리고(정보), 나머지만 주의
     priced = [re for re in intake.부동산 if re.최근_시가 is not None]

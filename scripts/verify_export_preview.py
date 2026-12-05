@@ -34,7 +34,7 @@ def run():
         output = Path(temp)/'preview'
         result = json.loads(captured([sys.executable,'scripts/export_public.py','--out',str(output),
             '--author-name','tax-brain-mcp','--author-email','joshusa121@users.noreply.github.com',
-            '--message','tax-brain-mcp v0.3 preview']))
+            '--message','tax-brain-mcp preview']))
         raw = captured(['git','-C',str(output),'ls-tree','-r','-z','HEAD'])
         after = {line.split('\t',1)[1]:line.split('\t',1)[0].split()[2] for line in raw.split('\0') if line}
         changes = {'added':sorted(after.keys()-before.keys()),'deleted':sorted(before.keys()-after.keys()),
@@ -46,7 +46,7 @@ def run():
               'export_remotes':result['remotes'], 'export_commit_count':result['commit_count'],
               'public_changes':changes,'change_counts':{k:len(v) for k,v in changes.items()},
               'excluded_count':result['excluded_count']}
-    target = ROOT/'docs/verify/v0.3-public-export.json'
+    target = ROOT/(sys.argv[1] if len(sys.argv) > 1 else 'docs/verify/v0.3-public-export.json')
     target.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     print(json.dumps({k:v for k,v in report.items() if k != 'public_changes'},ensure_ascii=False,indent=2))
 
