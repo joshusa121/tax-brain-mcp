@@ -25,6 +25,11 @@ from scripts.redact_evidence import HOME_PATTERN, UUID_PATTERN
 # Docs are opt-in: no raw client logs, historical audits or future files enter
 # an export just because they were added to the private repository.
 DOC_FILES = frozenset({
+    'docs/design/2026-12-05-gift-case-review.md',
+    'docs/verify/v0.4-gift.md',
+    'docs/verify/v0.4-clients.md',
+    'docs/verify/v0.4-install.json',
+    'docs/verify/v0.4-law-articles.json',
     'docs/verify/v0.3-insurance.md',
     'docs/verify/v0.3-clients.md',
     'docs/verify/v0.3-independent.json',
@@ -53,7 +58,12 @@ INSURANCE_RESPONSES = frozenset(
     for client in ('claude', 'codex') for i,tool in enumerate(
         ('employee_insurance_rules','employee_insurance_estimate','employee_insurance_estimate','employee_insurance_rules'),1)
 )
-RESPONSE_FILES = INHERITANCE_RESPONSES | PAYROLL_RESPONSES | INSURANCE_RESPONSES
+GIFT_RESPONSES = frozenset(
+    f'docs/verify/v0.4-clients/{client}-{i:02}-{tool}.json'
+    for client in ('claude', 'codex') for i,tool in enumerate(
+        ('gift_case_intake','gift_case_review','gift_case_review','gift_case_review','gift_case_deadlines'),1)
+)
+RESPONSE_FILES = INHERITANCE_RESPONSES | PAYROLL_RESPONSES | INSURANCE_RESPONSES | GIFT_RESPONSES
 REPORT = 'docs/verify/PUBLISH-CHECK.md'
 PUBLIC_ORIGINS = ('https://github.com/joshusa121/tax-brain-mcp',
                   'https://github.com/joshusa121/tax-brain-mcp.git')

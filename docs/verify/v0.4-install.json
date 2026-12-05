@@ -1,0 +1,20 @@
+{
+  "버전": "0.4.0",
+  "환경": "새 임시 venv, wheel 설치, python -I (작업 트리 import 차단)",
+  "도구목록": [
+    "employee_insurance_estimate",
+    "employee_insurance_rules",
+    "gift_case_deadlines",
+    "gift_case_intake",
+    "gift_case_review",
+    "inheritance_deadlines",
+    "inheritance_intake",
+    "inheritance_review",
+    "inheritance_split_plans",
+    "payroll_withholding_tax"
+  ],
+  "증여_호출": "통과",
+  "근거_수": 31,
+  "오류_봉투": "통과",
+  "판정": "통과"
+}

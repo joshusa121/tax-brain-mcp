@@ -122,7 +122,11 @@ def test_metadata_gate_checks_json_nested_json_and_plain_logs(tmp_path, key):
 
 
 def test_docs_allowlist_never_includes_raw_logs_or_future_docs():
-    assert len(RESPONSE_FILES) == 46
+    assert len(RESPONSE_FILES) == 56
+    assert included('docs/verify/v0.4-clients.md') and included('docs/verify/v0.4-gift.md')
+    assert included('docs/verify/v0.4-clients/codex-02-gift_case_review.json')
+    assert not included('docs/verify/v0.4-clients/codex-02-gift_case_review.attempt-1.stdout.txt')
+    assert not included('docs/verify/v0.4-public-export.json')
     assert included('docs/verify/v0.3-clients.md')
     assert included('docs/verify/v0.3-insurance.md')
     assert not included('docs/verify/v0.3-clients/codex-01-employee_insurance_rules.attempt-1.stdout.txt')

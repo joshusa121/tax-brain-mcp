@@ -33,6 +33,7 @@ REDACTOR = Redactor(namespace=os.environ.setdefault('EVIDENCE_RUN_NAMESPACE', os
 from tax_brain_mcp.envelope import EvidenceEnvelope
 from tax_brain_mcp.payroll.evidence import PayrollEnvelope
 from tax_brain_mcp.insurance.evidence import InsuranceEnvelope
+from tax_brain_mcp.gift.evidence import CALC_UNSUPPORTED_2027, GiftEnvelope, LOW_PRICE_SCOPE
 from tax_brain_mcp import server
 
 TOOL_NAMES = ('inheritance_intake', 'inheritance_review', 'inheritance_deadlines', 'inheritance_split_plans')
@@ -53,6 +54,30 @@ INSURANCE_CASES = (
     ('employee_insurance_estimate', {**INSURANCE_SAMPLE,'보험월':'2026-11',
                                    '고지액':{'고용보험':18040,'장기요양':9470}}, (95190,72070,9460,18040,0)),
     ('employee_insurance_rules', {'보험월':'2027-01'}, None),
+)
+
+GIFT_BASE = {'증여일': '2026-12-05', '증여자': {'관계': '직계존속', '세부관계': '부'}, '수증자': {'거주자': True, '생년월일': '1995-01-01'},
+             '재산': [{'종류': '현금', '가액': 50_000_000}], '거래형태': '무상',
+             '과거증여': [{'증여일': '2024-01-01', '증여자': '모', '가액': 30_000_000, '공제구분': '직계존속', '공제액': 30_000_000}]}
+
+
+def _path(r, rule):
+    return next(p for p in r['결과']['경로'] if p['규칙'] == rule)
+
+
+# 가상 사례. 기대값은 설계 문서 경계 규칙에서 옮긴 고정값이며 어댑터가 만든 값이 아니다. 세액은 어느 응답에도 없다.
+GIFT_CASES = (
+    ('gift_case_intake', {'gift': {'증여일': '2026-12-05'}}, lambda r: r['결과']['누락필수'] == ['증여자.관계', '재산']),
+    ('gift_case_review', {'gift': GIFT_BASE, 'today': '2026-12-05'},
+     lambda r: _path(r, 'G02')['상태'] == '해당' and r['결과']['합산그룹'][0]['합계'] == 30_000_000
+     and any(t['도구'] == 'korean-tax-calc.gift_tax' and t['입력초안']['prior_gifts_same_donor'] == 30_000_000 for t in r['결과']['외부도구'])),
+    ('gift_case_review', {'gift': {**GIFT_BASE, '거래형태': '저가양수', '시가': 1_000_000_000, '대가': {'지급액': 700_000_000}, '특수관계': True},
+                          'today': '2026-12-05'},
+     lambda r: _path(r, 'G05')['상태'] == '해당가능' and LOW_PRICE_SCOPE in r['적용범위'] and LOW_PRICE_SCOPE in _path(r, 'G05')['이유']),
+    ('gift_case_review', {'gift': {**GIFT_BASE, '증여일': '2027-01-01'}, 'today': '2026-12-05'},
+     lambda r: CALC_UNSUPPORTED_2027 in r['결과']['오류'] and CALC_UNSUPPORTED_2027 in r['적용범위'] and r['결과']['일정']),
+    ('gift_case_deadlines', {'gift': {'증여일': '2026-02-10'}, 'today': '2026-12-05'},
+     lambda r: next(x for x in r['결과']['일정'] if x['id'] == 'D1')['날짜'] == '2026-06-01'),
 )
 
 
@@ -209,6 +234,15 @@ def client_command(client, config, tool, prompt, final, claude_model='sonnet'):
 
 
 def judge(envelope, baseline, tool, intake, today, expected_payable):
+    if tool.startswith('gift_case_'):
+        GiftEnvelope.model_validate(envelope)
+        if envelope != baseline:
+            raise ValueError('증여 봉투·경로·근거·기준일 불일치')
+        if not expected_payable(envelope):
+            raise ValueError('고정 기대값 불일치')
+        if '추정이며 세무 자문이 아님' not in envelope['안내'] or '세액 미계산' not in envelope['안내'] or CALC_UNSUPPORTED_2027 not in envelope['적용범위']:
+            raise ValueError('필수 표시(추정·세무 자문 아님, 세액 미계산, 2027 계산 미지원) 누락')
+        return '해당 없음', '통과'
     if tool.startswith('employee_insurance_'):
         InsuranceEnvelope.model_validate(envelope)
         if envelope != baseline:
@@ -286,7 +320,9 @@ def run(args):
     output.mkdir(parents=True, exist_ok=True)
     rows = []
     clients = ('claude', 'codex') if args.client == 'both' else (args.client,)
-    if suite == 'insurance':
+    if suite == 'gift':
+        cases = [(client, Path(f'{i:02}.gift'), case[0]) for client in clients for i, case in enumerate(GIFT_CASES, 1)]
+    elif suite == 'insurance':
         cases = [(client, Path(f'{i:02}.insurance'), case[0]) for client in clients
                  for i,case in enumerate(INSURANCE_CASES,1)]
     elif suite == 'payroll':
@@ -300,7 +336,10 @@ def run(args):
     with tempfile.TemporaryDirectory(prefix='tax-brain-clients-') as tmp:
         temp = Path(tmp)
         for client, path, tool in cases:
-            if suite == 'insurance':
+            if suite == 'gift':
+                _, arguments, payable = GIFT_CASES[int(path.name[:2]) - 1]
+                intake, today = arguments['gift'], arguments.get('today', date.today().isoformat())
+            elif suite == 'insurance':
                 _, intake, payable = INSURANCE_CASES[int(path.name[:2]) - 1]
                 today = date.today().isoformat()
                 arguments = {'insurance':intake}
@@ -386,9 +425,10 @@ def run(args):
             print(' | '.join(rows[-1]), flush=True)
             report = ['# 클라이언트 검증', '', '실제 stdio tools/call 요청·응답을 저장해 판정했다. AI 최종 문장은 판정 근거가 아니다.',
                       ('보험료는 공식 관찰·법정 비율 고정 기대값, 봉투 전체는 동일 입력의 로컬 결과와 대조한다. 2027은 준비 상태만 확인한다.' if suite == 'insurance' else
+                       '증여 봉투는 동일 입력의 로컬 결과와 같아야 하고 고정 기대값(합산·저가양수 범위 문구·2027 계산 미지원 문구·기한)을 만족해야 한다. 세액은 없다.' if suite == 'gift' else
                        '소득세·지방소득세는 Openhago 9.2 문서 기대값, 단계별 값은 동일 입력의 로컬 결과와 대조한다. 미산출은 통과가 아니다.'
                        if suite == 'payroll' else '검토 세액은 원본 예제 보고서와, 분할안 세액은 동일 입력의 로컬 결과와 대조한다. 미산출은 통과가 아니다.'), '',
-                      f'실행 대상 {len(cases)} / 전체 {8 if suite == "insurance" else 6 if suite == "payroll" else 32}건 ({suite}). 전역 MCP 설정은 변경하지 않았다.', '',
+                      f'실행 대상 {len(cases)} / 전체 {10 if suite == "gift" else 8 if suite == "insurance" else 6 if suite == "payroll" else 32}건 ({suite}). 전역 MCP 설정은 변경하지 않았다.', '',
                       '| 클라이언트 | 예제 | 도구 | 실제 호출 확인 | 근거 수 | 기준일 칸 | 세액 대조 | 판정 |', '|---|---|---|---|---|---|---|---|']
             report.extend('| ' + ' | '.join(x.replace('|', '/') for x in row) + ' |' for row in rows)
             REDACTOR.write_text(ROOT / 'docs/verify' / f'{label}.md', '\n'.join(report) + '\n')
@@ -398,7 +438,7 @@ def run(args):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--client', choices=['both', 'claude', 'codex'], default='both')
-    parser.add_argument('--suite', choices=['inheritance', 'payroll', 'insurance'], default='inheritance',
+    parser.add_argument('--suite', choices=['inheritance', 'payroll', 'insurance', 'gift'], default='inheritance',
                         help='payroll: Openhago 9.2 가상 사원 3명 × 클라이언트 2 = 6건')
     parser.add_argument('--label', help='이전 검증을 덮어쓰지 않을 출력 이름')
     parser.add_argument('--limit', type=int, help='일부 호출만 점검할 때 개수')

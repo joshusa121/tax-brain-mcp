@@ -1,16 +1,19 @@
-"""상속 사례·근로소득 간이세액표·근로자 사회보험 stdio MCP."""
+"""상속 사례·증여 사례 검토·근로소득 간이세액표·근로자 사회보험 stdio MCP."""
 
 from .error_boundary import EvidenceFastMCP
 
 from .inheritance.service import deadlines_result, intake_result, plans_result, review_result
 from .payroll.service import withholding_result
 from .insurance.service import estimate_result, rules_result
+from .gift.service import deadlines_result as gift_deadlines_result, intake_result as gift_intake_result, review_result as gift_review_result
 
 mcp = EvidenceFastMCP("tax-brain-mcp", instructions=(
     "상속 사례 사전 점검 서버입니다. inheritance_intake로 입력 스키마와 질문을 확인하고 한 번에 한 가지씩 묻습니다. "
     "모르는 항목은 unknown에 넣고, 모은 입력으로 inheritance_review를 호출합니다. "
     "모든 금액은 추정이며 세무 자문이 아니다. 답에 금액·판단을 쓸 때 근거의 인용문을 그대로 붙인다. "
-    "조문 원문·해석례는 korean-tax-mcp 로 확인한다. 기준일·미확인·미반영·적용범위·안내를 생략하지 않습니다."
+    "조문 원문·해석례는 korean-tax-mcp 로 확인한다. 기준일·미확인·미반영·적용범위·안내를 생략하지 않습니다. "
+    "증여 사례는 gift_case_intake로 질문을 받고 gift_case_review로 쟁점 분기·증빙·Upstage 입력 초안을, gift_case_deadlines로 기한을 얻습니다. "
+    "증여 도구는 세액을 계산하지 않으며 세액이 필요하면 korean-tax-calc 도구를 외부도구 초안으로 호출합니다."
 ))
 
 
@@ -71,6 +74,30 @@ def employee_insurance_estimate(insurance: dict) -> dict:
     누락된 자격·기준액은 미확인으로 남깁니다. 세금 과세급여와 기준액은 서로 다릅니다.
     고용 끝수·11월 이후 요양 계산기 차이 미확인은 고지액으로 해제하지 않습니다."""
     return estimate_result(insurance)
+
+
+@mcp.tool()
+def gift_case_intake(gift: dict | None = None) -> dict:
+    """증여 사례 입력 스키마와 다음에 물어볼 질문. 분기·증빙은 내지 않고 질문만 돌려줍니다.
+    gift(전부 선택): {증여일, 수증자:{거주자, 생년월일, 혼인신고일, 자녀출생일[]...}, 증여자:{관계, 세부관계...},
+    재산:[{종류, 가액_자료, 명의, 가액}], 거래형태, 대가, 인수채무[], 과거증여[], 반환}. 불명은 생략하거나 "미확인"."""
+    return gift_intake_result(gift)
+
+
+@mcp.tool()
+def gift_case_review(gift: dict, today: str | None = None, external_calcs: list[dict] | None = None) -> dict:
+    """증여 사례 검토(세액 계산 없음): 쟁점 경로 분기(G01~G13), 합산·공제 그룹, 증빙 목록, 질문, Upstage 입력 초안.
+    gift는 gift_case_intake 스키마, 증여일·증여자.관계·재산 필수. 증여일 2016-01-01~2026-12-31만 계산 연결,
+    2027 이후는 계산 미지원(Upstage가 2026-12-31까지만 받음)으로 분기·일정만 제공. 저가양수는 분기·증빙 목록만, 계산 안 함.
+    external_calcs: [{도구, 도구버전, 호출일, 입력, 결과요약}]은 이번 사례와 대조만 하며 값을 고치지 않습니다."""
+    return gift_review_result(gift, today, external_calcs)
+
+
+@mcp.tool()
+def gift_case_deadlines(gift: dict, today: str | None = None) -> dict:
+    """증여 기한 일정표: 신고·납부, 반환 기한, 혼인공제 후 미혼인 신고, 약혼해제 반환, 혼인무효 신고와 근거.
+    gift.증여일 필수, 휴일이면 다음 평일. today는 YYYY-MM-DD(기본 오늘). 2027 증여도 일정은 제공하되 계산은 미지원입니다."""
+    return gift_deadlines_result(gift, today)
 
 
 def main():

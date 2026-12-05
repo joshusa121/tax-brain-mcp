@@ -16,6 +16,7 @@ from pydantic import ValidationError, model_validator
 from .envelope import EvidenceEnvelope, ReferenceDates, envelop as inheritance_envelop
 from .inheritance.plans import BASIS as PLAN_BASIS
 from .inheritance.schedule import FILING_BASIS
+from .gift.evidence import envelop as gift_envelop, rule_citations as gift_citations
 from .insurance.evidence import envelop as insurance_envelop
 from .payroll.evidence import envelop as payroll_envelop
 from .payroll.service import DATA
@@ -37,7 +38,8 @@ class ErrorEnvelope(EvidenceEnvelope):
 
 def fact_date(name, arguments):
     argument, field, monthly = ('insurance', '보험월', True) if name.startswith('employee_insurance_') else (
-        ('payroll', '지급연월', True) if name == 'payroll_withholding_tax' else ('intake', '상속개시일', False))
+        ('payroll', '지급연월', True) if name == 'payroll_withholding_tax' else
+        ('gift', '증여일', False) if name.startswith('gift_case_') else ('intake', '상속개시일', False))
     payload = arguments.get(argument)
     value = payload.get(field) if isinstance(payload, dict) else None
     if value is None:
@@ -58,6 +60,8 @@ def error_envelope(name, arguments, error):
     if name.startswith('employee_insurance_'):
         month = fact.strftime('%Y-%m') if fact and fact.year in (2026,2027) else '2026-12'
         base = insurance_envelop({}, month, [])
+    elif name.startswith('gift_case_'):
+        base = gift_envelop({'근거': gift_citations()}, fact=fact, today=date.today())
     elif name == 'payroll_withholding_tax':
         with (DATA/'versions.csv').open(encoding='utf-8',newline='') as stream:
             versions = list(csv.DictReader(stream))
@@ -77,9 +81,15 @@ def error_envelope(name, arguments, error):
         # Internal failures must not expose stack traces, file paths or input data.
         details = [{'설명':'도구 실행을 완료하지 못했습니다. 도구 이름·입력 형식과 설치 상태를 확인하세요.'}]
     base['결과'] = {'오류':'입력 검증 또는 도구 실행 실패', '도구':name, '계산결과제공':False, '상세':details}
-    base['기준일'] = {**base['기준일'], '사실기준일':fact, '법령시행본':None,
-                  '사실기준일설명':reason,
-                  '법령시행본설명':'입력 오류로 적용 시행본을 확정하지 않음; 근거의 개별 시행본·원문확인일은 보유 규칙의 출처이며 이 입력의 계산 결과가 아님'}
+    if name.startswith('gift_case_'):
+        # 증여 응답의 기준일 필드는 null이 아니다(사실기준일은 증여일을 모를 때만 null: 공개 봉투 모델도 허용). 법령시행본은 보유 규칙의 조회 시행본을
+        # 채우고, 이 입력에 적용되는 시행본이 아니라는 사유를 함께 적는다.
+        version = {'법령시행본':base['기준일']['법령시행본'],
+                   '법령시행본설명':'입력 오류로 이 입력에 적용되는 시행본을 확정하지 않음; 표시한 날짜는 보유 규칙의 근거 조회 시행본이며 이 입력의 적용 판단이 아님'}
+    else:
+        version = {'법령시행본':None,
+                   '법령시행본설명':'입력 오류로 적용 시행본을 확정하지 않음; 근거의 개별 시행본·원문확인일은 보유 규칙의 출처이며 이 입력의 계산 결과가 아님'}
+    base['기준일'] = {**base['기준일'], '사실기준일':fact, **version, '사실기준일설명':reason}
     base['미확인'] = list(dict.fromkeys([reason,'입력 오류로 세액·보험료·기한·적용 규칙 미판정',*base['미확인']]))
     base['안내'] = '입력을 수정한 후 다시 호출하세요. 아래 출처는 도구가 사용하는 규칙의 근거이며 계산·적용 판단을 제공한 것이 아닙니다. ' + base['안내']
     return ErrorEnvelope.model_validate(base).model_dump(mode='json')

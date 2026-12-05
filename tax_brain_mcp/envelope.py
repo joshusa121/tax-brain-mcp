@@ -16,7 +16,7 @@ Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class Basis(BaseModel):
-    종류: Literal["조문", "안내", "해석례"]
+    종류: Literal["조문", "안내", "해석례", "통칙", "집행기준"]
     법령: Text
     조항: Text
     시행본: date | None

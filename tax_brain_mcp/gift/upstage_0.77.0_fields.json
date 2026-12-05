@@ -1,0 +1,89 @@
+{
+  "출처": "UpstageAI/korean-tax-calc-mcp 태그 v0.77.0 korean_tax_calc_mcp/server.py의 함수 서명(ast로 추출, 2026-12-05)",
+  "버전": "0.77.0",
+  "gift_tax의_증여일범위": "2016-01-01~2026-12-31",
+  "연결본_참고": "이 PC에 설치된 연결본은 0.51.0이며 매핑 기준이 아니다",
+  "도구": {
+    "gift_tax": {
+      "필수": [
+        "gift_date",
+        "gift_value",
+        "relation"
+      ],
+      "필드": [
+        "gift_date",
+        "gift_value",
+        "relation",
+        "recipient_minor",
+        "prior_gifts_same_donor",
+        "nontaxable",
+        "excluded",
+        "assumed_debt",
+        "prior_deduction_used",
+        "marriage_birth",
+        "marriage_birth_used",
+        "appraisal_fee",
+        "share_appraisal_fee",
+        "share_appraisal_count",
+        "generation_skip",
+        "prior_gift_tax_paid",
+        "other_credits",
+        "filed",
+        "prior_deduction_same_donor",
+        "prior_tax_base_same_donor",
+        "kin_type",
+        "kin_degree",
+        "prior_gifts_before_2016",
+        "prior_surcharge_before_2016"
+      ]
+    },
+    "inheritance_gift_valuation": {
+      "필수": [
+        "kind",
+        "valuation_date",
+        "supplementary_value"
+      ],
+      "필드": [
+        "kind",
+        "valuation_date",
+        "supplementary_value",
+        "market_values",
+        "secured_debt",
+        "lease"
+      ]
+    },
+    "nominee_gift_tax": {
+      "필수": [
+        "asset_value"
+      ],
+      "필드": [
+        "asset_value",
+        "trust_type",
+        "deemed_gift_date",
+        "acquisition_date",
+        "appraisal_fee",
+        "share_appraisal_fee",
+        "share_appraisal_count",
+        "filed",
+        "nominee_kind",
+        "prior_gifts_same_donor",
+        "prior_gift_tax_paid",
+        "prior_gifts_deduction"
+      ]
+    },
+    "kinship_check": {
+      "필수": [
+        "a",
+        "b",
+        "on",
+        "family"
+      ],
+      "필드": [
+        "a",
+        "b",
+        "on",
+        "family"
+      ]
+    }
+  }
+}

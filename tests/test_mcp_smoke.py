@@ -8,7 +8,7 @@ from mcp.client.stdio import stdio_client
 
 from tax_brain_mcp.envelope import EvidenceEnvelope
 
-EXPECTED = ['employee_insurance_estimate', 'employee_insurance_rules', 'inheritance_deadlines', 'inheritance_intake', 'inheritance_review', 'inheritance_split_plans', 'payroll_withholding_tax']
+EXPECTED = ['employee_insurance_estimate', 'employee_insurance_rules', 'gift_case_deadlines', 'gift_case_intake', 'gift_case_review', 'inheritance_deadlines', 'inheritance_intake', 'inheritance_review', 'inheritance_split_plans', 'payroll_withholding_tax']
 
 
 def test_stdio_list_and_call():
